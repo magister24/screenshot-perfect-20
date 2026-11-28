@@ -21,7 +21,7 @@ type Role = typeof roleOptions[number]["value"];
 
 export function TeamManagement({ journals, reviewerCount, onManageReviewers }: { journals: Journal[]; reviewerCount: number; onManageReviewers: () => void }) {
   const queryClient = useQueryClient();
-  const { data: members = [], isLoading, isError, refetch } = useQuery({
+  const { data: members = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["team-members"],
     queryFn: () => getTeamMembers(),
   });
