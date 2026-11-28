@@ -1224,7 +1224,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <PromptWorkspace language={reviewLanguage} depth={reviewDepth} />
           ) : (
             <section>
-              <div className={`mb-5 flex flex-col gap-4 pb-5 sm:flex-row sm:items-end sm:justify-between ${activePage === "ai-settings" ? "" : "border-b"}`}>
+              <div className="mb-5 flex flex-col gap-4 pb-5 sm:flex-row sm:items-end sm:justify-between">
                 <div className="max-w-2xl">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">Legal Advice JM</p>
                   <h2 className="text-2xl font-bold">{pageMeta.title}</h2>
@@ -1585,7 +1585,7 @@ function Dashboard({
 
       <div className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
         <section className="rounded-md border bg-card">
-          <div className="flex items-end justify-between gap-3 border-b px-5 py-4">
+          <div className="flex items-end justify-between gap-3 px-5 py-4">
             <div><h3 className="text-sm font-semibold">Naskah terbaru</h3><p className="mt-1 text-xs text-muted-foreground">Daftar submission pada workspace saat ini</p></div>
             <Button variant="ghost" size="sm" onClick={() => onNavigate("articles")}>Semua naskah <ArrowUpRight /></Button>
           </div>
@@ -1612,7 +1612,7 @@ function Dashboard({
         </section>
 
         <section className="rounded-md border bg-card">
-          <div className="border-b px-5 py-4"><h3 className="text-sm font-semibold">Status editorial</h3><p className="mt-1 text-xs text-muted-foreground">Jumlah naskah per tahap</p></div>
+          <div className="px-5 py-4"><h3 className="text-sm font-semibold">Status editorial</h3><p className="mt-1 text-xs text-muted-foreground">Jumlah naskah per tahap</p></div>
           <div className="space-y-4 px-5 py-5">
             {statuses.map((status) => {
               const count = data.articles.filter((article) => article.status === status).length;
@@ -1663,7 +1663,7 @@ function ReviewWorkspace({
 }) {
   return (
     <div className="space-y-6">
-      <div className="border-b pb-5">
+      <div className="pb-5">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">REVIEW SEJAWAT</p>
         <h2 className="text-2xl font-bold">Draf penilaian artikel</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Judul dan abstrak dikirim ke model pilihan Anda setelah tombol Buat draf review ditekan.</p>
@@ -1687,7 +1687,7 @@ function ReviewWorkspace({
           </form>
         </section>
         <section className="rounded-md border bg-card">
-          <div className="border-b px-5 py-4"><h3 className="text-sm font-semibold">Riwayat review</h3><p className="mt-1 text-xs text-muted-foreground">{data.reviews.length} catatan tersimpan</p></div>
+          <div className="px-5 py-4"><h3 className="text-sm font-semibold">Riwayat review</h3><p className="mt-1 text-xs text-muted-foreground">{data.reviews.length} catatan tersimpan</p></div>
           {data.reviews.length === 0 ? <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div> : <div className="divide-y">{data.reviews.slice(0, 10).map((review) => <div key={review.id} className="flex flex-wrap justify-between gap-3 px-5 py-4"><div><p className="text-sm font-medium">{review.reviewer_name || "Belum ditugaskan"}</p><p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p></div><Badge variant="outline" className="h-fit">{review.status}</Badge><p className="w-full whitespace-pre-wrap text-sm">{review.general_comments}</p></div>)}</div>}
         </section>
       </div>
@@ -1707,7 +1707,7 @@ function BackupWorkspace({
 }) {
   return (
     <div className="space-y-6">
-      <div className="border-b pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Berkas cadangan berisi data aplikasi, bukan file dokumen atau akun pengguna.</p></div>
+      <div className="pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Berkas cadangan berisi data aplikasi, bukan file dokumen atau akun pengguna.</p></div>
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-md border bg-card p-5">
           <div className="flex size-10 items-center justify-center rounded-md bg-secondary text-secondary-foreground"><Download className="size-5" /></div>
