@@ -43,6 +43,13 @@
       "when": 1795865548710,
       "tag": "0005_link_loa_signers_to_reviewers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795907774279,
+      "tag": "0006_scope_journal_access_and_storage_ownership",
+      "breakpoints": true
     }
   ]
 }

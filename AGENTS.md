@@ -31,3 +31,4 @@ use the editor.
 
 ## Migration architecture
 - Keep journal data in Cloud with row-level access checks; allow public access only to token-scoped document verification and keep uploaded files private, because the imported API exposed all records without authentication.
+- Keep shared journal records behind explicit role-based policies; bind file changes to owners, with editor/admin access only where team workflows require it.
