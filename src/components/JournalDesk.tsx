@@ -31,6 +31,7 @@ import {
   templateLayout,
 } from "./ManualTemplateDocument";
 import { TemplateDocumentPreview } from "./TemplateDocumentPreview";
+import { JournalLetterhead } from "./JournalLetterhead";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1344,6 +1345,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const templateReference = previewRow && activePage === "templates"
     ? templatePdfReference(previewRow["file_url"], previewRow["filename"])
     : undefined;
+  const templateJournal = previewRow && activePage === "templates"
+    ? data.journals.find((journal) => journal.id === previewRow["journal_id"]) ?? data.journals[0]
+    : undefined;
   const activeArticle = articleDetail
     ? data.articles.find((article) => article.id === getRowId(articleDetail))
     : undefined;
@@ -1657,13 +1661,16 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                       <details>
                         <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau PDF acuan asli</summary>
                         <TemplateDocumentPreview key={`${selectedFile.name}-${selectedFile.lastModified}`}
-                          path="" filename={selectedFile.name} file={selectedFile} />
+                          path="" filename={selectedFile.name} file={selectedFile}
+                          journal={data.journals[0]} settings={data.settings} />
                       </details>
                     )}
                     <details>
                       <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau isian template</summary>
                       <ManualTemplateDocument
                         type={formValues["type"]}
+                        journal={data.journals[0]}
+                        settings={data.settings}
                         journalName={data.journals[0]?.name}
                         values={{
                           ...Object.fromEntries(manualTemplateFields(formValues["type"]).map(
@@ -1800,7 +1807,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               <DocumentReferencePreview key={getRowId(previewRow)} reference={templateReference} documentLabel="Isian template">
               <ManualTemplateDocument
                 type={previewRow["type"]}
-                journalName={data.journals[0]?.name}
+                journal={templateJournal}
+                settings={data.settings}
+                journalName={templateJournal?.name}
                 values={isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])
                   ? previewRow["fields"]["manualDocument"] : {}}
                 exportName={valueAsText(previewRow["name"])}
@@ -1810,6 +1819,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               key={String(previewRow["id"])}
               path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
+              journal={templateJournal}
+              settings={data.settings}
             />
           ) : activePage === "ai-review" ? (
             <DocumentReferencePreview key={getRowId(previewRow)} defaultView="document"
