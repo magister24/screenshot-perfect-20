@@ -27,8 +27,8 @@ it("mengikat QR ke dokumen dan posisi penandatangan yang berbeda", async () => {
 it("menanam PNG QR ke dokumen Word dan menyimpan penandatangan pada data invoice", async () => {
   const png = await toDataURL("https://example.test/verify/test");
   const content = wordDocumentWithQr(`<html><body><img src="${png}"></body></html>`, png);
-  const image = content.split("Content-Location: signature.png\\r\\n\\r\\n")[1]?.split("\\r\\n--")[0];
-  expect(image?.replaceAll("\\r\\n", "")).toBe(png.split(",")[1]);
+  const image = content.split("Content-Location: signature.png\r\n\r\n")[1]?.split("\r\n--")[0];
+  expect(image?.replaceAll("\r\n", "")).toBe(png.split(",")[1]);
   expect(invoiceSigner([{ description: "APC", invoice_signer: "Keuangan Jurnal" }])).toBe(
     "Keuangan Jurnal",
   );
