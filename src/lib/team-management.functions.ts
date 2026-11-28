@@ -187,6 +187,39 @@ export const addPersonnel = createServerFn({ method: "POST" })
     return created;
   });
 
+export const updatePersonnel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    id: z.string().uuid(),
+    source: z.enum(["team_personnel", "reviewers"]).default("team_personnel"),
+    fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(160),
+    role: personnelRoleSchema,
+  }))
+  .handler(async ({ context, data }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const fullName = data.fullName.trim().replace(/\\s+/g, " ");
+    if (data.source === "reviewers") {
+      if (data.role !== "reviewer") throw new Error("Peran data Reviewer tidak dapat diubah dari sini.");
+      const { error } = await supabaseAdmin.from("reviewers").update({ name: fullName }).eq("id", data.id);
+      if (error) throw new Error("Nama Reviewer gagal diperbarui.");
+      return { ok: true };
+    }
+    const personnel = await readPersonnel(supabaseAdmin);
+    const index = personnel.findIndex((item) => item.id === data.id);
+    if (index < 0) throw new Error("Personel tidak ditemukan.");
+    const duplicate = personnel.some((item, itemIndex) =>
+      itemIndex !== index &&
+      item.role === data.role &&
+      item.fullName.trim().replace(/\\s+/g, " ").toLocaleLowerCase("id") === fullName.toLocaleLowerCase("id")
+    );
+    if (duplicate) throw new Error("Personel dengan nama dan peran tersebut sudah terdaftar.");
+    const next = [...personnel];
+    next[index] = { ...next[index], fullName, role: data.role };
+    await writePersonnel(supabaseAdmin, next);
+    return { ok: true };
+  });
+
 export const deletePersonnel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ id: z.string().uuid(), source: z.enum(["team_personnel", "reviewers"]).default("team_personnel") }))
