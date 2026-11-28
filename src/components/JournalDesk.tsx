@@ -1,5 +1,6 @@
 import { loaJournal, loaSignatory } from "@/lib/loa-signatory";
 import { TeamManagement } from "./TeamManagement";
+import { getPersonnel } from "@/lib/team-management.functions";
 import { reviewDocumentDate } from "@/lib/review-document-date";
 import { InvoiceExportLetter, InvoiceIndexFooter } from "./InvoiceExportLetter";
 import { invoiceCanExportPaid, invoiceDocumentItems, invoiceDocumentSetting, invoiceItemsWithSignatory } from "@/lib/invoice-document";
@@ -41,7 +42,7 @@ import { ProviderModelFields } from "./ProviderModelFields";
 import { draftFromProvider, saveProvider, deleteProvider } from "@/lib/ai-provider.functions";
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -145,6 +146,7 @@ type PageKey =
   | "recycle-bin";
 
 type DisplayRow = { id?: string; [key: string]: unknown };
+type PersonnelOption = { id: string; fullName: string; role: string; title?: string | null; source?: string };
 type FieldKind = "text" | "email" | "number" | "date" | "textarea" | "select";
 type FieldOption = { value: string; label: string };
 type FormField = {
@@ -482,7 +484,7 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
   }
 }
 
-function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
+function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: PersonnelOption[] = []): FormField[] {
   const articleOptions = data.articles.map((article) => ({ value: article.id, label: `${article.id} · ${article.title}` }));
   const invoiceOptions = data.invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoice_number} · ${invoice.bill_to ?? "Penulis"}` }));
   const reviewerOptions = data.reviewers.map((reviewer) => ({ value: reviewer.id, label: `${reviewer.name}${reviewer.affiliation ? ` · ${reviewer.affiliation}` : ""}` }));
@@ -552,17 +554,22 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "ref_number", label: "Nomor referensi" },
         { key: "notes", label: "Catatan", kind: "textarea" },
       ];
-    case "signatures":
+    case "signatures": {
+      const signerType = data.__signerType ?? "reviewer";
+      const allowedRole = signerType === "manager" ? "editor" : signerType === "finance" ? "finance" : "reviewer";
+      const signerOptions = personnel
+        .filter((person) => person.role === allowedRole)
+        .map((person) => ({ value: person.id, label: person.fullName + (person.title ? " · " + person.title : "") }));
       return [
         { key: "signer_type", label: "Peran penandatangan", kind: "select", required: true, options: [
           { value: "reviewer", label: "Reviewer" },
           { value: "manager", label: "Journal Manager" },
           { value: "finance", label: "Keuangan" },
         ] },
-        { key: "reviewer_id", label: "Pilih reviewer", kind: "select", options: reviewerOptions },
+        { key: "signer_personnel_id", label: "Nama penandatangan (dari Manajemen Peran)", kind: "select", required: true, options: signerOptions },
         { key: "journal_id", label: "Jurnal", kind: "select", options: data.journals.map((journal) => ({ value: journal.id, label: journal.code + " · " + journal.name })) },
-        { key: "signer_name", label: "Nama penandatangan" },
       ];
+    }
     case "ai-settings":
       return [
         { key: "name", label: "Nama penyedia", required: true },
@@ -584,10 +591,10 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
   }
 }
 
-function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayRow): Record<string, string> {
+function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayRow, personnel: PersonnelOption[] = []): Record<string, string> {
   const settings = settingsFromData(data);
   const values: Record<string, string> = {};
-  for (const field of fieldsForPage(page, data)) {
+  for (const field of fieldsForPage(page, data, personnel)) {
     const raw = row?.[field.key];
     values[field.key] = raw === null || raw === undefined ? "" : valueAsText(raw);
   }
@@ -627,12 +634,10 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
   if (page === "signatures") {
     const role = typeof row?.["role"] === "string" ? row["role"] : "";
     const signerType = role === "Journal Manager" ? "manager" : role === "Keuangan" ? "finance" : "reviewer";
-    const linkedReviewer = typeof row?.["reviewer_id"] === "string" && data.reviewers.some((reviewer) => reviewer.id === row["reviewer_id"])
-      ? row["reviewer_id"]
-      : data.reviewers[0]?.id;
+    const managementRole = signerType === "manager" ? "editor" : signerType === "finance" ? "finance" : "reviewer";
+    const person = personnel.find((item) => item.role === managementRole && item.fullName === row?.["name"]);
     values["signer_type"] = signerType;
-    values["reviewer_id"] = typeof linkedReviewer === "string" ? linkedReviewer : "";
-    values["signer_name"] = typeof row?.["name"] === "string" ? row["name"] : "";
+    values["signer_personnel_id"] = person?.id ?? "";
     const linkedJournal = signerType === "manager"
       ? data.journals.find((journal) => journal.manager_name === row?.["name"])
       : signerType === "finance" ? data.journals.find((journal) => journal.finance_name === row?.["name"]) : undefined;
@@ -725,6 +730,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [reviewLanguage, setReviewLanguage] = useState("id");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: personnel = [] } = useQuery({
+    queryKey: ["team-personnel"],
+    queryFn: () => getPersonnel(),
+  });
 
   const pageMeta = PAGE_META[activePage];
   const currentRows = useMemo(() => rowsForPage(activePage, data), [activePage, data]);
@@ -758,7 +767,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const openNew = (page: PageKey = activePage) => {
     setActivePage(page);
     setEditingRow(null);
-    setFormValues(initialValues(page, data));
+    setFormValues(initialValues(page, data, undefined, personnel));
     if (page === "articles") setAuthors(authorDrafts(undefined));
     if (page === "templates") setTemplateItems(readManualTemplateItems("review"));
     setSelectedFile(null);
@@ -767,7 +776,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
 
   const openEdit = (row: DisplayRow) => {
     setEditingRow(row["builtin"] ? null : row);
-    setFormValues(initialValues(activePage, data, row));
+    setFormValues(initialValues(activePage, data, row, personnel));
     if (activePage === "articles") setAuthors(authorDrafts(row["authors"]));
     if (activePage === "templates") {
       const stored = isObject(row["fields"]) ? row["fields"]["manualDocument"] : undefined;
@@ -1042,22 +1051,24 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         if (error) throw new Error("Pembayaran tidak dapat dicatat. Periksa invoice dan nominalnya.");
       } else if (activePage === "signatures") {
         const signerType = value("signer_type");
+        const managementRole = signerType === "manager" ? "editor" : signerType === "finance" ? "finance" : "reviewer";
+        const person = personnel.find((item) => item.id === value("signer_personnel_id") && item.role === managementRole);
+        if (!person) throw new Error("Pilih nama penandatangan yang sudah terdaftar pada Manajemen Peran.");
         let payload: TablesInsert<"signatories">;
         if (signerType === "reviewer") {
-          const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
-          if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
-          payload = signatoryFromReviewer(reviewer);
+          const reviewer = data.reviewers.find((item) => item.id === person.id);
+          payload = reviewer
+            ? signatoryFromReviewer(reviewer)
+            : { reviewer_id: null, name: person.fullName, role: person.title || "Reviewer", affiliation: null, qr_mode: "dynamic", active: true };
         } else {
           const journal = data.journals.find((item) => item.id === value("journal_id"));
           if (!journal) throw new Error("Pilih jurnal untuk penandatangan.");
-          const signerName = value("signer_name") || (signerType === "manager" ? journal.manager_name : journal.finance_name) || "";
-          if (signerName.trim().length < 2) throw new Error("Isi nama penandatangan terlebih dahulu.");
           const roleLabel = signerType === "manager" ? "Journal Manager" : "Keuangan";
           const journalUpdate = signerType === "manager"
-            ? await supabase.from("journals").update({ manager_name: signerName.trim() }).eq("id", journal.id)
-            : await supabase.from("journals").update({ finance_name: signerName.trim() }).eq("id", journal.id);
+            ? await supabase.from("journals").update({ manager_name: person.fullName }).eq("id", journal.id)
+            : await supabase.from("journals").update({ finance_name: person.fullName }).eq("id", journal.id);
           if (journalUpdate.error) throw new Error("Nama penandatangan jurnal tidak dapat diperbarui.");
-          payload = { reviewer_id: null, name: signerName.trim(), role: roleLabel, affiliation: journal.publisher, qr_mode: "dynamic", active: true };
+          payload = { reviewer_id: null, name: person.fullName, role: roleLabel, affiliation: journal.publisher, qr_mode: "dynamic", active: true };
         }
         const result = editingRow
           ? await supabase.from("signatories").update(payload).eq("id", rowId)
@@ -1527,11 +1538,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           <form onSubmit={handleSave} className="space-y-4">
             {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles" || activePage === "loa") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
-              {fieldsForPage(activePage, data)
+              {fieldsForPage(activePage, data, personnel)
                 .filter((field) => activePage !== "signatures" || field.key === "signer_type" ||
-                  (field.key === "reviewer_id" && formValues["signer_type"] === "reviewer") ||
-                  (field.key === "journal_id" && formValues["signer_type"] !== "reviewer") ||
-                  (field.key === "signer_name" && formValues["signer_type"] !== "reviewer"))
+                  field.key === "signer_personnel_id" ||
+                  (field.key === "journal_id" && formValues["signer_type"] !== "reviewer"))
                 .map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
                   <Label htmlFor={`field-${field.key}`} className="mb-1.5 block text-xs font-semibold">{field.label}</Label>
@@ -1550,13 +1560,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                         setTemplateItems(readManualTemplateItems(selected));
                       setFormValues((current) => {
                         const next = { ...current, [field.key]: selected === "none" ? "" : selected };
-                        if (activePage === "signatures" && (field.key === "journal_id" || field.key === "signer_type")) {
-                          const selectedType = field.key === "signer_type" ? selected : current["signer_type"];
-                          const selectedJournalId = field.key === "journal_id" ? selected : current["journal_id"];
-                          const journal = data.journals.find((item) => item.id === selectedJournalId);
-                          if (journal && selectedType !== "reviewer") next["signer_name"] = selectedType === "manager"
-                            ? journal.manager_name ?? "" : journal.finance_name ?? "";
-                        }
                         return next;
                       });
                     }}>
