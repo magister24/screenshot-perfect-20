@@ -43,14 +43,31 @@ export const setTeamMemberRole = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     await requireAdmin(context);
-    if (data.userId === context.userId && data.role === "admin" && !data.enabled) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.role === "admin" && !data.enabled) {
       const { count, error } = await supabaseAdmin
         .from("user_roles").select("id", { count: "exact", head: true }).eq("role", "admin");
-      if (error || (count ?? 0) <= 1) throw new Error("Administrator terakhir tidak dapat menurunkan perannya sendiri.");
+      if (error || (count ?? 0) <= 1) throw new Error("Administrator terakhir tidak dapat dihapus.");
     }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (data.enabled) {
+      if (data.role === "reviewer") {
+        const { data: profile, error: profileError } = await supabaseAdmin
+          .from("profiles").select("full_name,email,affiliation").eq("user_id", data.userId).maybeSingle();
+        if (profileError || !profile) throw new Error("Profil pengguna tidak ditemukan.");
+        const { data: existingReviewer, error: reviewerLookupError } = await supabaseAdmin
+          .from("reviewers").select("id").eq("email", profile.email).maybeSingle();
+        if (reviewerLookupError) throw new Error("Data reviewer tidak dapat diperiksa.");
+        const reviewerPayload = {
+          name: profile.full_name,
+          email: profile.email,
+          affiliation: profile.affiliation,
+          active: true,
+        };
+        const reviewerResult = existingReviewer
+          ? await supabaseAdmin.from("reviewers").update(reviewerPayload).eq("id", existingReviewer.id)
+          : await supabaseAdmin.from("reviewers").insert(reviewerPayload);
+        if (reviewerResult.error) throw new Error("Profil reviewer tidak dapat disinkronkan.");
+      }
       const { error } = await supabaseAdmin.from("user_roles").upsert(
         { user_id: data.userId, role: data.role },
         { onConflict: "user_id,role", ignoreDuplicates: true },
