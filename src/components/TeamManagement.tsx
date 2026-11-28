@@ -6,8 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Journal } from "@/lib/journal-domain";
-import { getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
-import { Check, LoaderCircle, Plus, ShieldCheck, UserCog, Users } from "lucide-react";
+import { addPersonnel, deletePersonnel, getPersonnel, getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
+import { Check, LoaderCircle, Plus, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
 
 const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
@@ -29,8 +29,12 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [newMemberId, setNewMemberId] = useState("");
-  const [newRole, setNewRole] = useState<"reviewer" | "editor" | "finance">("reviewer");
+  const [personnelName, setPersonnelName] = useState("");
+  const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "author">("reviewer");
+  const { data: personnel = [], isLoading: personnelLoading } = useQuery({
+    queryKey: ["team-personnel"],
+    queryFn: () => getPersonnel(),
+  });
 
   useEffect(() => {
     if (!members.length) return;
@@ -47,6 +51,36 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
       return next;
     });
   }, [journals, members]);
+
+  const savePersonnel = async () => {
+    setBusyKey("personnel-save");
+    setNotice("");
+    try {
+      await addPersonnel({ data: { fullName: personnelName, role: personnelRole } });
+      setPersonnelName("");
+      await queryClient.invalidateQueries({ queryKey: ["team-personnel"] });
+      setAddDialogOpen(false);
+      setNotice("Personel berhasil ditambahkan.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Personel gagal ditambahkan.");
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  const removePersonnel = async (id: string) => {
+    setBusyKey(id);
+    setNotice("");
+    try {
+      await deletePersonnel({ data: { id } });
+      await queryClient.invalidateQueries({ queryKey: ["team-personnel"] });
+      setNotice("Personel berhasil dihapus.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Personel gagal dihapus.");
+    } finally {
+      setBusyKey("");
+    }
+  };
 
   const changeRole = async (userId: string, role: Role, enabled: boolean) => {
     const key = userId + role;
@@ -112,7 +146,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
             <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
             <CardDescription>Kelola hak akses akun yang sudah terdaftar. Untuk membuat akun baru, gunakan undangan melalui pengaturan autentikasi Supabase/Lovable.</CardDescription>
           </div>
-          <Button onClick={() => { setNewMemberId(""); setNewRole("reviewer"); setAddDialogOpen(true); }}><Plus className="mr-2 size-4" />Tambah Personel</Button>
+          <Button onClick={() => { setPersonnelName(""); setPersonnelRole("reviewer"); setAddDialogOpen(true); }}><Plus className="mr-2 size-4" />Tambah Personel</Button>
         </CardHeader>
         <CardContent className="space-y-4">
           {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
@@ -197,52 +231,49 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Daftar personel</CardTitle>
+          <CardDescription>Catatan personel non-akun untuk kebutuhan penugasan dan administrasi. Data ini tidak membuat akun login atau memberikan hak akses sistem.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {personnelLoading ? <p className="text-sm text-muted-foreground">Memuat personel…</p> : personnel.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada personel tambahan.</p> : personnel.map((person) => (
+            <div key={person.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div><p className="font-medium">{person.fullName}</p><Badge variant="secondary">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge></div>
+              <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}><Trash2 className="mr-2 size-4" />Hapus</Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tambah personel</DialogTitle>
-            <DialogDescription>Pilih akun yang sudah terdaftar, lalu tentukan peran Reviewer, Journal Manager, atau Keuangan. Akun baru harus diundang terlebih dahulu melalui autentikasi Supabase/Lovable.</DialogDescription>
+            <DialogDescription>Masukkan nama lengkap dan pilih peran. Personel yang ditambahkan tidak memerlukan akun login.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Akun pengguna</label>
-              <Select value={newMemberId} onValueChange={setNewMemberId}>
-                <SelectTrigger><SelectValue placeholder="Pilih pengguna" /></SelectTrigger>
-                <SelectContent>
-                  {members.map((member) => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.full_name || member.email} · {member.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <label htmlFor="personnel-full-name" className="text-sm font-medium">Nama lengkap</label>
+              <input id="personnel-full-name" value={personnelName} onChange={(event) => setPersonnelName(event.target.value)} maxLength={160} placeholder="Masukkan nama lengkap" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Peran yang akan diberikan</label>
-              <Select value={newRole} onValueChange={(value) => setNewRole(value as "reviewer" | "editor" | "finance")}>
+              <label className="text-sm font-medium">Peran</label>
+              <Select value={personnelRole} onValueChange={(value) => setPersonnelRole(value as typeof personnelRole)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="reviewer">Reviewer</SelectItem>
                   <SelectItem value="editor">Journal Manager</SelectItem>
-                  <SelectItem value="finance">Keuangan</SelectItem>
+                  <SelectItem value="finance">Finance</SelectItem>
+                  <SelectItem value="author">Author</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{roleOptions.find((role) => role.value === newRole)?.detail}</p>
             </div>
-            {newMemberId && members.find((member) => member.user_id === newMemberId)?.roles.includes(newRole) && (
-              <p className="text-sm text-amber-700">Pengguna ini sudah memiliki peran tersebut.</p>
-            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddDialogOpen(false)}>Batal</Button>
-            <Button
-              disabled={!newMemberId || busyKey !== "" || Boolean(members.find((member) => member.user_id === newMemberId)?.roles.includes(newRole))}
-              onClick={async () => {
-                await changeRole(newMemberId, newRole, true);
-                setAddDialogOpen(false);
-              }}
-            >
-              <Plus className="mr-2 size-4" />Tambahkan peran
+            <Button disabled={personnelName.trim().length < 2 || busyKey !== ""} onClick={() => void savePersonnel()}>
+              {busyKey === "personnel-save" ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}Simpan personel
             </Button>
           </DialogFooter>
         </DialogContent>
