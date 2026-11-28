@@ -992,13 +992,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           bank_info: value("bank_info") || journal?.bank_info || null,
           items: invoiceItemsWithSignatory(editingRow?.["items"], subtotal,
             editingRow?.["total_amount"] === amount ? subtotal : undefined, {
-            invoice_signer: editingRow
-              ? invoiceSigner(editingRow["items"]) || journal?.finance_name || "Tim keuangan"
-              : journal?.finance_name || "Tim keuangan",
+            invoice_signer: journal?.finance_name || (editingRow ? invoiceSigner(editingRow["items"]) : undefined) || "Tim keuangan",
             invoice_city: value("invoice_city"),
-            invoice_signer_role: editingRow
-              ? invoiceDocumentSetting(editingRow["items"], "invoice_signer_role") || "Petugas Keuangan"
-              : "Petugas Keuangan",
+            invoice_signer_role: "Keuangan",
             invoice_indexes: value("invoice_indexes"),
           }),
           subtotal,
@@ -2301,7 +2297,7 @@ function InvoiceDocumentPreview({ row, data }: { row: DisplayRow; data: JournalW
       id={getRowId(row)}
       filename={`${valueAsText(row["invoice_number"])}-${paidDocument ? "lunas" : "tagihan"}`}
       signer={invoiceSigner(items) ?? "Tim keuangan"}
-      signingRole={invoiceDocumentSetting(items, "invoice_signer_role") || "Penandatangan Invoice"}
+      signingRole="Keuangan"
       afterSignature={<InvoiceIndexFooter journal={journalName} indexes={indexes} />}
     >
       <InvoiceExportLetter
