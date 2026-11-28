@@ -4,9 +4,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Journal } from "@/lib/journal-domain";
 import { getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
-import { Check, LoaderCircle, ShieldCheck, UserCog } from "lucide-react";
+import { Check, LoaderCircle, Plus, ShieldCheck, UserCog, Users } from "lucide-react";
 
 const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
@@ -27,6 +28,9 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [busyKey, setBusyKey] = useState("");
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [newMemberId, setNewMemberId] = useState("");
+  const [newRole, setNewRole] = useState<"reviewer" | "editor" | "finance">("reviewer");
 
   useEffect(() => {
     if (!members.length) return;
@@ -87,9 +91,12 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
-          <CardDescription>Kelola hak akses akun yang sudah terdaftar. Pembuatan akun dan undangan tetap dilakukan melalui pengaturan autentikasi Supabase/Lovable. Catatan: trigger pendaftaran saat ini memberi role editor secara otomatis; pengaturan trigger perlu disesuaikan melalui Lovable agar akun baru tidak otomatis menjadi Journal Manager.</CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
+            <CardDescription>Kelola hak akses akun yang sudah terdaftar. Untuk membuat akun baru, gunakan undangan melalui pengaturan autentikasi Supabase/Lovable.</CardDescription>
+          </div>
+          <Button onClick={() => { setNewMemberId(""); setNewRole("reviewer"); setAddDialogOpen(true); }}><Plus className="mr-2 size-4" />Tambah Personel</Button>
         </CardHeader>
         <CardContent className="space-y-4">
           {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
@@ -173,6 +180,57 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
           <p className="text-xs text-muted-foreground">Reviewer tetap dikelola melalui menu Reviewer. Akun yang diberi peran Reviewer harus memiliki data pada daftar Reviewer agar dapat dipilih sebagai penandatangan laporan review.</p>
         </CardContent>
       </Card>
+
+      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Tambah personel</DialogTitle>
+            <DialogDescription>Pilih akun yang sudah terdaftar, lalu tentukan peran Reviewer, Journal Manager, atau Keuangan. Akun baru harus diundang terlebih dahulu melalui autentikasi Supabase/Lovable.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Akun pengguna</label>
+              <Select value={newMemberId} onValueChange={setNewMemberId}>
+                <SelectTrigger><SelectValue placeholder="Pilih pengguna" /></SelectTrigger>
+                <SelectContent>
+                  {members.map((member) => (
+                    <SelectItem key={member.user_id} value={member.user_id}>
+                      {member.full_name || member.email} · {member.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Peran yang akan diberikan</label>
+              <Select value={newRole} onValueChange={(value) => setNewRole(value as "reviewer" | "editor" | "finance")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="reviewer">Reviewer</SelectItem>
+                  <SelectItem value="editor">Journal Manager</SelectItem>
+                  <SelectItem value="finance">Keuangan</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{roleOptions.find((role) => role.value === newRole)?.detail}</p>
+            </div>
+            {newMemberId && members.find((member) => member.user_id === newMemberId)?.roles.includes(newRole) && (
+              <p className="text-sm text-amber-700">Pengguna ini sudah memiliki peran tersebut.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddDialogOpen(false)}>Batal</Button>
+            <Button
+              disabled={!newMemberId || busyKey !== "" || Boolean(members.find((member) => member.user_id === newMemberId)?.roles.includes(newRole))}
+              onClick={async () => {
+                await changeRole(newMemberId, newRole, true);
+                setAddDialogOpen(false);
+              }}
+            >
+              <Plus className="mr-2 size-4" />Tambahkan peran
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
