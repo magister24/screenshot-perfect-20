@@ -91,8 +91,9 @@ export function InvoiceExportLetter({
   return (
     <div
       className="journal-export-document"
-      style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "12px", lineHeight: 1.5 }}
+      style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
     >
+      <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
       <header style={{ borderBottom: "1px solid #222", paddingBottom: "0.2rem" }}>
         <p style={{ fontWeight: 700 }}>{journal}</p>
         {publisher && <p>{publisher}</p>}
