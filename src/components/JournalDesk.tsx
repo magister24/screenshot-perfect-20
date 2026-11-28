@@ -1,3 +1,6 @@
+import { reviewPrompt } from "@/lib/review-prompt";
+import { ProviderModelFields } from "./ProviderModelFields";
+import { draftFromProvider, saveProvider, deleteProvider } from "@/lib/ai-provider.functions";
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -295,16 +298,16 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
     canEdit: true,
     canDelete: true,
   },
-  prompts: { title: "Prompt review", description: "Contoh arahan editorial yang tersedia di arsip sumber.", columns: [] },
+  prompts: { title: "Prompt review", description: "Instruksi yang digunakan ketika menghasilkan review.", columns: [] },
   "ai-usage": {
     title: "Pemakaian AI",
-    description: "Catatan token dan estimasi biaya yang tersimpan.",
+    description: "Jumlah token yang dilaporkan penyedia untuk permintaan AI.",
     columns: [
       { key: "created_at", label: "Waktu" },
       { key: "model_name", label: "Model" },
       { key: "feature_used", label: "Fitur" },
       { key: "total_tokens", label: "Token" },
-      { key: "estimated_cost_idr", label: "Estimasi biaya" },
+
     ],
   },
   settings: {
@@ -489,7 +492,6 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
       return [
         { key: "name", label: "Nama penyedia", required: true },
         { key: "base_url", label: "Alamat layanan", required: true, placeholder: "Alamat layanan AI" },
-        { key: "selected_model", label: "Nama model", required: true },
         { key: "status", label: "Status", kind: "select", options: ["Active", "Inactive"].map((value) => ({ value, label: value })) },
       ];
     case "settings":
@@ -548,8 +550,8 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     values["qr_mode"] = "dynamic";
   }
   if (page === "ai-settings") {
-    values["base_url"] ||= "https://generativelanguage.googleapis.com/v1beta";
-    values["selected_model"] ||= "gemini-2.5-flash";
+    values["base_url"] ||= "";
+    values["selected_model"] = typeof row?.["selected_model"] === "string" ? row["selected_model"] : "";
     values["status"] ||= "Inactive";
   }
   if (page === "settings") {
@@ -621,6 +623,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reviewArticleId, setReviewArticleId] = useState(data.articles[0]?.id ?? "");
   const [reviewerName, setReviewerName] = useState(data.reviewers[0]?.name ?? "");
+  const [apiKey, setApiKey] = useState("");
+  const [providerId,setProviderId] = useState(data.aiProviders.find(p=>p.status==="Active")?.id ?? "");
   const [reviewDepth, setReviewDepth] = useState("deep");
   const [reviewLanguage, setReviewLanguage] = useState("id");
   const navigate = useNavigate();
@@ -673,6 +677,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const closeForm = (open: boolean) => {
     setFormOpen(open);
     if (!open) {
+      setApiKey("");
       setEditingRow(null);
       setSelectedFile(null);
     }
@@ -870,17 +875,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           : await supabase.from("signatories").insert(payload);
         if (result.error) throw new Error("Data penandatangan tidak dapat disimpan.");
       } else if (activePage === "ai-settings") {
-        const payload = {
-          name: value("name"),
-          base_url: value("base_url"),
-          selected_model: value("selected_model"),
-          status: value("status") || "Inactive",
-          temperature: 0.3,
-        };
-        const result = editingRow
-          ? await supabase.from("ai_providers").update(payload).eq("id", rowId)
-          : await supabase.from("ai_providers").insert(payload);
-        if (result.error) throw new Error("Konfigurasi penyedia tidak dapat disimpan.");
+        await saveProvider({ data: {
+          ...(rowId ? {id:rowId} : {}), name:value("name"), base:value("base_url"), key:apiKey,
+          model:value("selected_model"),status:value("status")==="Active"?"Active":"Inactive"
+        }});
+        setApiKey("");
       } else if (activePage === "settings") {
         const valueObject = {
           appName: value("appName"),
@@ -941,7 +940,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           ({ error } = await supabase.from("signatories").delete().eq("id", id));
           break;
         case "ai-settings":
-          ({ error } = await supabase.from("ai_providers").delete().eq("id", id));
+          await deleteProvider({data:{id}});
           break;
         default:
           break;
@@ -968,26 +967,25 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     }
     setBusy(true);
     try {
+      const {feedback,usageNotice} = await draftFromProvider({data:{articleId:article.id, providerId,
+        depth:reviewDepth as "light"|"moderate"|"deep",language:reviewLanguage as "id"|"en"}});
       const { error } = await supabase.from("reviews").insert({
         article_id: article.id,
         reviewer_type: "reviewer_1",
-        reviewer_name: reviewerName || data.reviewers[0]?.name || "Reviewer",
+        reviewer_name: reviewerName || null,
         depth: reviewDepth,
         language: reviewLanguage,
-        status: "Draft sample",
-        items: [
-          { criterion: "Fokus dan kontribusi", option: "Perlu ditinjau", score: 0, comment: "Lengkapi penilaian setelah membaca naskah." },
-          { criterion: "Metodologi penelitian", option: "Perlu ditinjau", score: 0, comment: "Catatan ini merupakan kerangka, bukan hasil analisis AI." },
-        ],
+        status: "Draft",
+        items: [],
         strengths: [],
         weaknesses: [],
-        general_comments: "Draf awal untuk dicatat dan dilengkapi oleh reviewer.",
+        general_comments: feedback,
         final_recommendation: "Pending reviewer assessment",
       });
       if (error) throw new Error("Draf review tidak dapat disimpan.");
       await writeAudit(`Menyiapkan draf review untuk ${article.id}`);
       await refreshWorkspace();
-      showNotice("success", "Draf review berhasil dibuat.");
+      showNotice("success", ["Draf review berhasil dibuat.",usageNotice].filter(Boolean).join(" "));
     } catch (error) {
       console.error("Review draft could not be saved.", error);
       showNotice("error", error instanceof Error ? error.message : "Draf review tidak dapat disimpan.");
@@ -1213,6 +1211,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               language={reviewLanguage}
               setLanguage={setReviewLanguage}
               busy={busy}
+              providerId={providerId} setProviderId={setProviderId}
               onSubmit={createReviewDraft}
             />
           ) : activePage === "backup" ? (
@@ -1222,7 +1221,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               onRestore={restoreBackup}
             />
           ) : activePage === "prompts" ? (
-            <PromptWorkspace />
+            <PromptWorkspace language={reviewLanguage} depth={reviewDepth} />
           ) : (
             <section>
               <div className="mb-5 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
@@ -1248,7 +1247,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               {activePage === "ai-settings" && (
                 <div className="mb-5 flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground">
                   <Sparkles className="mt-0.5 size-4 shrink-0" />
-                  <p>Arsip sumber menyimpan pengaturan penyedia, tetapi hasil review dan ekstraksi di sana masih berupa contoh. Tidak ada pemanggilan model AI aktif atau kunci penyedia di berkas yang dikirim.</p>
+                  <p>Masukkan Base URL API yang kompatibel dengan OpenAI dan pilih model chat dari daftar penyedia. Kunci yang disimpan dienkripsi di server.</p>
                 </div>
               )}
           {activePage === "payments" && data.invoices.length === 0 && (
@@ -1286,6 +1285,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DialogDescription>Isi data yang diperlukan untuk workspace jurnal.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
+            {activePage==="ai-settings" && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
               {fieldsForPage(activePage, data).map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
@@ -1313,7 +1313,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                       id={`field-${field.key}`}
                       type={field.kind ?? "text"}
                       value={formValues[field.key] ?? ""}
-                      onChange={(event) => setFormValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (field.key === "base_url") setApiKey("");
+                        setFormValues(current => ({ ...current, [field.key]: value, ...(field.key === "base_url" ? {selected_model:""} : {}) }));
+                      }}
                       placeholder={field.placeholder}
                       required={field.required ?? false}
                       min={field.kind === "number" ? 0 : undefined}
@@ -1321,6 +1325,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   )}
                 </div>
               ))}
+              {activePage==="ai-settings" && <ProviderModelFields id={editingRow?getRowId(editingRow):undefined}
+                base={formValues["base_url"]??""} apiKey={apiKey} model={formValues["selected_model"]??""}
+                onKey={setApiKey} onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
             </div>
             {fieldsHaveFile(activePage) && (
               <div>
@@ -1413,9 +1420,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   </ul>
                 ) : <p className="mt-2 text-sm text-muted-foreground">Belum ada berkas naskah.</p>}
               </section>
-              <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-foreground">
-                Metadata dan keluaran AI pada arsip sumber bersifat contoh; tidak ada pemanggilan model aktif yang dapat dijalankan dari berkas tersebut.
-              </div>
+
             </div>
           )}
         </DialogContent>
@@ -1636,6 +1641,7 @@ function Dashboard({
 }
 
 function ReviewWorkspace({
+  providerId,setProviderId,
   data,
   articleId,
   setArticleId,
@@ -1648,6 +1654,7 @@ function ReviewWorkspace({
   busy,
   onSubmit,
 }: {
+  providerId:string; setProviderId:(value:string)=>void;
   data: JournalWorkspaceData;
   articleId: string;
   setArticleId: (value: string) => void;
@@ -1665,25 +1672,32 @@ function ReviewWorkspace({
       <div className="border-b pb-5">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">REVIEW SEJAWAT</p>
         <h2 className="text-2xl font-bold">Draf penilaian artikel</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Arsip sumber membuat contoh keluaran, bukan panggilan ke model AI. Draf di sini diberi label jelas agar tidak disalahartikan sebagai analisis otomatis.</p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Judul dan abstrak dikirim ke model pilihan Anda setelah tombol Buat draf review ditekan.</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
         <section className="rounded-md border bg-card p-5">
           <h3 className="text-sm font-semibold">Informasi review</h3>
           <form onSubmit={onSubmit} className="mt-4 space-y-4">
+            <Label htmlFor="review-provider">Penyedia dan model</Label>
+            <select id="review-provider" required className="w-full rounded-md border bg-background p-2" value={providerId} onChange={e=>setProviderId(e.target.value)}>
+              <option value="">Pilih penyedia aktif</option>
+              {data.aiProviders.filter(p=>p.status==="Active").map(p=><option key={p.id} value={p.id}>{p.name} · {p.selected_model}</option>)}
+            </select>
             <div><Label htmlFor="review-article" className="mb-1.5 block text-xs">Artikel</Label><Select value={articleId || "none"} onValueChange={(value) => setArticleId(value === "none" ? "" : value)}><SelectTrigger id="review-article"><SelectValue placeholder="Pilih artikel" /></SelectTrigger><SelectContent>{data.articles.length === 0 ? <SelectItem value="none">Belum ada artikel</SelectItem> : data.articles.map((article) => <SelectItem key={article.id} value={article.id}>{article.id} · {article.title}</SelectItem>)}</SelectContent></Select></div>
             <div><Label htmlFor="reviewer-name" className="mb-1.5 block text-xs">Reviewer</Label><Select value={reviewerName || "none"} onValueChange={(value) => setReviewerName(value === "none" ? "" : value)}><SelectTrigger id="reviewer-name"><SelectValue placeholder="Pilih reviewer" /></SelectTrigger><SelectContent>{data.reviewers.length === 0 ? <SelectItem value="none">Reviewer belum terdaftar</SelectItem> : data.reviewers.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.name}>{reviewer.name}</SelectItem>)}</SelectContent></Select></div>
             <div><Label htmlFor="review-depth" className="mb-1.5 block text-xs">Kedalaman</Label><Select value={depth} onValueChange={setDepth}><SelectTrigger id="review-depth"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">Ringkas</SelectItem><SelectItem value="moderate">Sedang</SelectItem><SelectItem value="deep">Mendalam</SelectItem></SelectContent></Select></div>
             <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
-            <Button type="submit" disabled={busy || data.articles.length === 0} className="w-full"><Sparkles />{busy ? "Menyimpan draf…" : "Buat draf review"}</Button>
+            {!data.aiProviders.some(p=>p.status==="Active") && <p className="text-sm text-muted-foreground">Aktifkan penyedia di Pengaturan AI untuk memulai.</p>}
+            {articleId && !data.articles.find(a=>a.id===articleId)?.abstract?.trim() && <p className="text-sm text-muted-foreground">Isi abstrak artikel sebelum meminta review.</p>}
+            <Button type="submit" disabled={busy || !data.aiProviders.some(p => p.status === "Active" && p.id === providerId) || !data.articles.find(a => a.id === articleId)?.abstract?.trim()} className="w-full"><Sparkles />{busy ? "Menyimpan draf…" : "Buat draf review"}</Button>
           </form>
         </section>
         <section className="rounded-md border bg-card">
           <div className="border-b px-5 py-4"><h3 className="text-sm font-semibold">Riwayat review</h3><p className="mt-1 text-xs text-muted-foreground">{data.reviews.length} catatan tersimpan</p></div>
-          {data.reviews.length === 0 ? <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div> : <div className="divide-y">{data.reviews.slice(0, 10).map((review) => <div key={review.id} className="flex flex-wrap justify-between gap-3 px-5 py-4"><div><p className="text-sm font-medium">{review.reviewer_name || "Reviewer"}</p><p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p></div><Badge variant="outline" className="h-fit">{review.status}</Badge></div>)}</div>}
+          {data.reviews.length === 0 ? <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div> : <div className="divide-y">{data.reviews.slice(0, 10).map((review) => <div key={review.id} className="flex flex-wrap justify-between gap-3 px-5 py-4"><div><p className="text-sm font-medium">{review.reviewer_name || "Belum ditugaskan"}</p><p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p></div><Badge variant="outline" className="h-fit">{review.status}</Badge><p className="w-full whitespace-pre-wrap text-sm">{review.general_comments}</p></div>)}</div>}
         </section>
       </div>
-      <div className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-sm text-info-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Draf hanya menyimpan kerangka penilaian untuk dilengkapi reviewer. Kunci layanan AI tidak ditemukan pada arsip sumber.</p></div>
+      <div className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-sm text-info-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Reviewer perlu membaca naskah lengkap sebelum menyetujui hasil penilaian.</p></div>
     </div>
   );
 }
@@ -1720,17 +1734,12 @@ function BackupWorkspace({
   );
 }
 
-function PromptWorkspace() {
-  return (
-    <div className="space-y-6">
-      <div className="border-b pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">OTOMATISASI</p><h2 className="text-2xl font-bold">Prompt review</h2><p className="mt-1 text-sm text-muted-foreground">Prompt contoh dari arsip sumber, tersedia sebagai referensi editorial.</p></div>
-      <section className="max-w-3xl border-y py-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Deep Peer Review Prompt</h3><Badge variant="outline">v1.2 · contoh</Badge></div>
-        <p className="mt-3 rounded-md bg-muted/60 p-4 font-mono text-sm leading-6 text-muted-foreground">Bertindaklah sebagai peer reviewer akademik ahli. Tinjau originalitas, novelty, metodologi, dan kontribusi ilmiah artikel. Berikan catatan yang dapat ditindaklanjuti dan rekomendasi editorial.</p>
-      </section>
-      <div className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Prompt ini belum terhubung ke pemanggilan model. Arsip sumber hanya menampilkan prompt dan menghasilkan contoh review.</p></div>
-    </div>
-  );
+function PromptWorkspace({language,depth}:{language:string;depth:string}) {
+  return <section className="space-y-4">
+    <h2 className="text-2xl font-bold">Prompt review</h2>
+    <p className="text-sm text-muted-foreground">Instruksi untuk bahasa dan kedalaman yang dipilih pada menu Review sejawat.</p>
+    <p className="max-w-3xl whitespace-pre-wrap rounded-md border bg-card p-5 text-sm leading-7">{reviewPrompt(language,depth)}</p>
+  </section>;
 }
 
 function DocumentPreview({ row, page }: { row: DisplayRow; page: PageKey }) {

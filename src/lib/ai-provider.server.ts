@@ -1,0 +1,149 @@
+import { z } from "zod";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+const knownBases = [
+  "https://api.openai.com/v1",
+  "https://api.deepseek.com",
+  "https://api.deepseek.com/v1",
+  "https://openrouter.ai/api/v1",
+  "https://api.groq.com/openai/v1",
+  "https://generativelanguage.googleapis.com/v1beta/openai",
+  "https://ai.gateway.lovable.dev/v1",
+];
+
+export function providerBase(raw: string, extras = process.env["AI_PROVIDER_BASE_URLS"] ?? "") {
+  let base = raw.trim().replace(/\/+$/, "");
+  if (base === "https://generativelanguage.googleapis.com/v1beta") base += "/openai";
+  const url = new URL(base);
+  if (
+    url.protocol !== "https:" ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password ||
+    ![...knownBases, ...extras.split(",").map((v) => v.trim().replace(/\/+$/, ""))].includes(base)
+  ) {
+    throw new Error(
+      "Base URL belum diizinkan. Tambahkan alamat HTTPS lengkap ke AI_PROVIDER_BASE_URLS di server.",
+    );
+  }
+  return base;
+}
+
+const bucket = "journal-provider-secrets";
+const storage = () => supabaseAdmin.storage.from(bucket);
+async function encryptionKey() {
+  const encoded = process.env["AI_PROVIDER_ENCRYPTION_KEY"];
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = Uint8Array.from(atob(encoded ?? ""), (c) => c.charCodeAt(0));
+    if (bytes.length !== 32) throw new Error();
+  } catch {
+    throw new Error(
+      "Siapkan AI_PROVIDER_ENCRYPTION_KEY (32 byte acak dalam Base64) di Secrets server.",
+    );
+  }
+  return crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function secretPath(id: string, base: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(base));
+  return (
+    id + "/" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+  );
+}
+export async function readKey(id: string, base: string) {
+  const path = await secretPath(id, base);
+  const { data, error } = await storage().download(id);
+  if (error || !data) {
+    if (/not found|does not exist/i.test(error?.message ?? "")) return "";
+    throw new Error(
+      "Kunci tersimpan belum dapat dibaca. Masukkan kunci atau periksa penyimpanan server.",
+    );
+  }
+  const record = z
+    .object({ scope: z.string(), payload: z.string() })
+    .parse(JSON.parse(await data.text()));
+  if (record.scope !== path) return "";
+  const bytes = Uint8Array.from(atob(record.payload), (c) => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(path) },
+    await encryptionKey(),
+    bytes.slice(12),
+  );
+  return new TextDecoder().decode(plain);
+}
+export async function writeKey(id: string, base: string, key: string) {
+  const path = await secretPath(id, base);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(path) },
+    await encryptionKey(),
+    new TextEncoder().encode(key),
+  );
+  const bytes = new Uint8Array(12 + cipher.byteLength);
+  bytes.set(iv);
+  bytes.set(new Uint8Array(cipher), 12);
+  let info = await supabaseAdmin.storage.getBucket(bucket);
+  if (!info.data) {
+    await supabaseAdmin.storage.createBucket(bucket, { public: false });
+    info = await supabaseAdmin.storage.getBucket(bucket);
+  }
+  if (!info.data || info.data.public)
+    throw new Error("Bucket privat untuk API key belum tersedia.");
+  if (
+    (
+      await storage().upload(
+        id,
+        JSON.stringify({ scope: path, payload: btoa(String.fromCharCode(...bytes)) }),
+        { upsert: true, contentType: "application/json" },
+      )
+    ).error
+  )
+    throw new Error("API key tidak dapat disimpan.");
+}
+export async function removeKey(id: string) {
+  const { error } = await storage().remove([id]);
+  if (error && !/not found|does not exist/i.test(error.message))
+    throw new Error("Kunci lama belum dapat dihapus.");
+}
+
+export async function providerRequest(
+  base: string,
+  key: string,
+  route: "models" | "chat/completions",
+  body?: object,
+) {
+  const response = await fetch(providerBase(base) + "/" + route, {
+    method: body ? "POST" : "GET",
+    headers: {
+      ...(key ? { Authorization: "Bearer " + key } : {}),
+      "Content-Type": "application/json",
+    },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(body ? 60000 : 12000),
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }).catch(() => {
+    throw new Error("Penyedia tidak dapat dijangkau atau waktu koneksi habis.");
+  });
+  if (!response.ok) {
+    if ([401, 403].includes(response.status))
+      throw new Error("Penyedia menolak akses. Periksa API key dan izinnya.");
+    throw new Error(
+      "Permintaan ke penyedia gagal (HTTP " +
+        response.status +
+        "). Periksa Base URL, kuota, atau model.",
+    );
+  }
+  return response.json().catch(() => {
+    throw new Error("Penyedia mengembalikan respons yang tidak valid.");
+  });
+}
+export async function modelList(base: string, key: string) {
+  const result = z
+    .object({ data: z.array(z.object({ id: z.string().min(1) })) })
+    .safeParse(await providerRequest(base, key, "models"));
+  if (!result.success || !result.data.data.length)
+    throw new Error("Endpoint /models belum memberikan daftar model kompatibel OpenAI.");
+  return [...new Set(result.data.data.map((m) => m.id))].sort();
+}

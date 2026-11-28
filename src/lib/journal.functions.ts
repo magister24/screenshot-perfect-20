@@ -13,7 +13,7 @@ export const getJournalWorkspace = createServerFn({ method: "GET" })
         context.supabase.from("journals").select("*").order("name"),
         context.supabase.from("reviewers").select("*").order("name"),
         context.supabase.from("templates").select("*").order("name"),
-        context.supabase.from("reviews").select("*").order("created_at", { ascending: false }),
+        context.supabase.from("reviews").select("*").neq("status","Draft sample").order("created_at", { ascending: false }),
         context.supabase.from("loa_documents").select("*").order("created_at", { ascending: false }),
         context.supabase.from("invoices").select("*").order("created_at", { ascending: false }),
         context.supabase.from("payments").select("*").order("created_at", { ascending: false }),
