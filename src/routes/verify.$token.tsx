@@ -19,6 +19,8 @@ const verificationFields: { label: string; key: string }[] = [
   { label: "Judul artikel", key: "articleTitle" },
   { label: "Penulis / tujuan", key: "authors" },
   { label: "Tanggal", key: "issueDate" },
+  { label: "Penandatangan", key: "signatoryName" },
+  { label: "Peran", key: "signatoryRole" },
   { label: "Status", key: "status" },
 ];
 

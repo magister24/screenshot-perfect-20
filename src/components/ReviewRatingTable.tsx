@@ -14,17 +14,43 @@ const cell: CSSProperties = {
   overflowWrap: "anywhere",
 };
 
-export function ReviewRatingTable({ rows }: { rows: RatingRow[] }) {
+export function ReviewRatingTable({
+  rows,
+  report = false,
+}: {
+  rows: RatingRow[];
+  report?: boolean;
+}) {
   return (
     <div className="overflow-x-auto print:overflow-visible">
       <table
         aria-label="Daftar pertanyaan dan penilaian"
-        style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          fontSize: report ? "10pt" : "0.875rem",
+          ...(report ? { tableLayout: "fixed" } : {}),
+        }}
       >
-        <thead>
+        {report && (
+          <colgroup>
+            <col style={{ width: "6%" }} />
+            <col style={{ width: "37%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "31%" }} />
+          </colgroup>
+        )}
+        <thead style={{ display: "table-header-group" }}>
           <tr>
+            {report && (
+              <th scope="col" style={cell}>
+                No.
+              </th>
+            )}
             <th scope="col" style={{ ...cell, textAlign: "left" }}>
-              Pertanyaan
+              {report ? "Deskripsi / Description" : "Pertanyaan"}
             </th>
             {reviewRatings.map((rating) => (
               <th key={rating} scope="col" style={cell}>
@@ -32,23 +58,25 @@ export function ReviewRatingTable({ rows }: { rows: RatingRow[] }) {
               </th>
             ))}
             <th scope="col" style={{ ...cell, textAlign: "left" }}>
-              Keterangan
+              {report ? "Keterangan / Other Comments" : "Keterangan"}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ question, rating, note }, index) => (
-            <tr key={index} style={{ breakInside: "avoid" }}>
+            <tr key={index} style={{ breakInside: "avoid", pageBreakInside: "avoid" }}>
+              {report && <td style={{ ...cell, textAlign: "center" }}>{index + 1}.</td>}
               <th
                 scope="row"
                 style={{ ...cell, textAlign: "left", fontWeight: 400, whiteSpace: "pre-wrap" }}
               >
-                {index + 1}. {question || "Pertanyaan"}
+                {!report && `${index + 1}. `}
+                {question || "Pertanyaan"}
               </th>
               {reviewRatings.map((option) => (
                 <td key={option} style={{ ...cell, textAlign: "center" }}>
                   <span aria-label={rating === option ? "Dipilih" : "Belum dipilih"}>
-                    {rating === option ? "☑" : "☐"}
+                    {report ? (rating === option ? "✓" : "") : rating === option ? "☑" : "☐"}
                   </span>
                 </td>
               ))}

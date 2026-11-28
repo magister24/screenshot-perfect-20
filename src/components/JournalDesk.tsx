@@ -1,3 +1,7 @@
+import { PeerReviewExportForm } from "./PeerReviewExportForm";
+import { DocumentQrExport } from "./DocumentQrExport";
+import { approveReviewForExport } from "@/lib/document-signing.functions";
+import { invoiceSigner, reviewCanBeVerified, reviewSignatureLabels, reviewSignatureRole, type ReviewSignatureRole } from "@/lib/document-signature";
 import { activeReviewRubric, readReviewItems } from "@/lib/review-rubric";
 import { ReviewRatingTable } from "./ReviewRatingTable";
 import {
@@ -515,6 +519,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
       return [
         { key: "article_id", label: "Artikel", kind: "select", options: articleOptions },
         { key: "invoice_number", label: "Nomor invoice", placeholder: "Kosongkan untuk nomor otomatis" },
+        { key: "invoice_signer", label: "Penandatangan Invoice", placeholder: "Kosongkan untuk memakai tim keuangan jurnal" },
         { key: "total_amount", label: "Nominal APC (IDR)", kind: "number", required: true },
       ];
     case "payments":
@@ -581,6 +586,7 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
   if (page === "invoices") {
     values["article_id"] ||= data.articles[0]?.id ?? "none";
     values["total_amount"] ||= String(data.journals[0]?.default_apc ?? 1500000);
+    values["invoice_signer"] = invoiceSigner(row?.["items"]) ?? "";
   }
   if (page === "payments") {
     values["invoice_id"] ||= data.invoices[0]?.id ?? "none";
@@ -669,6 +675,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [articleDetail, setArticleDetail] = useState<DisplayRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reviewArticleId, setReviewArticleId] = useState(data.articles[0]?.id ?? "");
+  const [reviewerRole, setReviewerRole] = useState<ReviewSignatureRole>("reviewer_1");
   const [reviewerName, setReviewerName] = useState(data.reviewers[0]?.name ?? "");
   const [apiKey, setApiKey] = useState("");
   const [providerId,setProviderId] = useState(data.aiProviders.find(p=>p.status==="Active")?.id ?? "");
@@ -941,7 +948,12 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           issue_date: new Date().toISOString().slice(0, 10),
           due_date: typeof editingRow?.["due_date"] === "string" ? editingRow["due_date"] : dueDate,
           currency: "IDR",
-          items: [{ description: "Article Processing Charge (APC)", amount, qty: 1 }],
+          items: [{
+            description: "Article Processing Charge (APC)", amount, qty: 1,
+            invoice_signer: value("invoice_signer") ||
+              data.journals.find((journal) => journal.id === article?.journal_id)?.finance_name ||
+              data.journals[0]?.finance_name || "Tim keuangan",
+          }],
           subtotal: amount,
           total_amount: amount,
           paid_amount: paidAmount,
@@ -1069,7 +1081,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         depth:reviewDepth as "light"|"moderate"|"deep",language:reviewLanguage as "id"|"en"}});
       const { error } = await supabase.from("reviews").insert({
         article_id: article.id,
-        reviewer_type: "reviewer_1",
+        reviewer_type: reviewerRole,
         reviewer_name: reviewerName || null,
         depth: reviewDepth,
         language: reviewLanguage,
@@ -1087,6 +1099,19 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     } catch (error) {
       console.error("Review draft could not be saved.", error);
       showNotice("error", error instanceof Error ? error.message : "Draf review tidak dapat disimpan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveReview = async (id: string) => {
+    setBusy(true);
+    try {
+      await approveReviewForExport({ data: { id } });
+      await refreshWorkspace();
+      showNotice("success", "Review disahkan dan dapat diekspor dengan QR.");
+    } catch (error) {
+      showNotice("error", error instanceof Error ? error.message : "Review tidak dapat disahkan.");
     } finally {
       setBusy(false);
     }
@@ -1179,6 +1204,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     await navigate({ to: "/", replace: true });
   };
 
+  const reviewExportArticle = activePage === "ai-review"
+    ? data.articles.find((article) => article.id === previewRow?.["article_id"])
+    : undefined;
+  const reviewExportJournal = data.journals.find((journal) => journal.id === reviewExportArticle?.journal_id);
   const activeArticle = articleDetail
     ? data.articles.find((article) => article.id === getRowId(articleDetail))
     : undefined;
@@ -1304,6 +1333,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               setArticleId={setReviewArticleId}
               reviewerName={reviewerName}
               setReviewerName={setReviewerName}
+              reviewerRole={reviewerRole}
+              setReviewerRole={setReviewerRole}
+              onPreview={setPreviewRow}
+              onApprove={approveReview}
               depth={reviewDepth}
               setDepth={setReviewDepth}
               language={reviewLanguage}
@@ -1588,10 +1621,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       </Dialog>
 
       <Dialog open={Boolean(previewRow)} onOpenChange={(open) => { if (!open) setPreviewRow(null); }}>
-        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
+        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" || activePage === "ai-review" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
           <DialogHeader className="no-print">
-            <DialogTitle>{activePage === "templates" ? "Pratinjau template" : activePage === "loa" ? "Pratinjau Letter of Acceptance" : "Pratinjau invoice APC"}</DialogTitle>
-            <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : "invoice_number"])}</DialogDescription>
+            <DialogTitle>{activePage === "templates" ? "Pratinjau template" : activePage === "loa" ? "Pratinjau Letter of Acceptance" : activePage === "ai-review" ? "Pratinjau laporan review" : "Pratinjau invoice APC"}</DialogTitle>
+            <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : activePage === "ai-review" ? "id" : "invoice_number"])}</DialogDescription>
           </DialogHeader>
           {previewRow && (activePage === "templates" ? (
             !previewRow["file_url"] || (isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])) ? (
@@ -1607,15 +1640,27 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
             />
-          ) : <DocumentPreview row={previewRow} page={activePage} />)}
-          {activePage !== "templates" && <div className="no-print flex flex-wrap justify-between gap-2 border-t pt-4">
-            {activePage === "loa" && typeof previewRow?.["verification_token"] === "string" && (
-              <a className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium text-primary hover:bg-muted" href={`/verify/${encodeURIComponent(previewRow["verification_token"])}`} target="_blank" rel="noreferrer">
-                <QrCode className="size-4" /> Tautan verifikasi
-              </a>
-            )}
-            <Button variant="outline" onClick={() => window.print()}><Download /> Cetak / simpan PDF</Button>
-          </div>}
+          ) : activePage === "ai-review" ? (
+            <DocumentQrExport
+              key={getRowId(previewRow)}
+              kind="review"
+              id={getRowId(previewRow)}
+              filename={getRowId(previewRow)}
+              signingRole={reviewSignatureLabels[reviewSignatureRole(previewRow["reviewer_type"])]}
+              signer={valueAsText(previewRow["reviewer_name"])}
+              draft={!reviewCanBeVerified(previewRow["status"]) || !previewRow["reviewer_name"]}
+            >
+              <PeerReviewExportForm
+                title={reviewExportArticle?.title || valueAsText(previewRow["article_id"])}
+                date={typeof previewRow["created_at"] === "string" ? previewRow["created_at"].slice(0, 10) : "—"}
+                eIssn={reviewExportJournal?.e_issn ?? ""}
+                items={previewRow["items"]}
+                comments={typeof previewRow["general_comments"] === "string" ? previewRow["general_comments"] : ""}
+                recommendation={typeof previewRow["final_recommendation"] === "string" ? previewRow["final_recommendation"] : ""}
+              />
+            </DocumentQrExport>
+          ) : <DocumentPreview key={getRowId(previewRow)} row={previewRow} page={activePage} />)}
+
         </DialogContent>
       </Dialog>
     </div>
@@ -1846,6 +1891,10 @@ function ReviewWorkspace({
   setArticleId,
   reviewerName,
   setReviewerName,
+  reviewerRole,
+  setReviewerRole,
+  onPreview,
+  onApprove,
   depth,
   setDepth,
   language,
@@ -1859,6 +1908,10 @@ function ReviewWorkspace({
   setArticleId: (value: string) => void;
   reviewerName: string;
   setReviewerName: (value: string) => void;
+  reviewerRole: ReviewSignatureRole;
+  setReviewerRole: (role: ReviewSignatureRole) => void;
+  onPreview: (row: DisplayRow) => void;
+  onApprove: (id: string) => Promise<void>;
   depth: string;
   setDepth: (value: string) => void;
   language: string;
@@ -1891,6 +1944,16 @@ function ReviewWorkspace({
                 {rubric.questions.map((question, index) => <li key={index}>{question}</li>)}
               </ol>
             </details>
+            <div>
+              <Label htmlFor="reviewer-role" className="mb-1.5 block text-xs">Posisi reviewer</Label>
+              <Select value={reviewerRole} onValueChange={(value) => setReviewerRole(reviewSignatureRole(value))}>
+                <SelectTrigger id="reviewer-role"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="reviewer_1">Reviewer 1</SelectItem>
+                  <SelectItem value="reviewer_2">Reviewer 2</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div><Label htmlFor="reviewer-name" className="mb-1.5 block text-xs">Reviewer</Label><Select value={reviewerName || "none"} onValueChange={(value) => setReviewerName(value === "none" ? "" : value)}><SelectTrigger id="reviewer-name"><SelectValue placeholder="Pilih reviewer" /></SelectTrigger><SelectContent>{data.reviewers.length === 0 ? <SelectItem value="none">Reviewer belum terdaftar</SelectItem> : data.reviewers.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.name}>{reviewer.name}</SelectItem>)}</SelectContent></Select></div>
             <div><Label htmlFor="review-depth" className="mb-1.5 block text-xs">Kedalaman</Label><Select value={depth} onValueChange={setDepth}><SelectTrigger id="review-depth"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">Ringkas</SelectItem><SelectItem value="moderate">Sedang</SelectItem><SelectItem value="deep">Mendalam</SelectItem></SelectContent></Select></div>
             <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
@@ -1911,13 +1974,23 @@ function ReviewWorkspace({
                   <div key={review.id} className="space-y-3 px-5 py-4">
                     <div className="flex flex-wrap justify-between gap-3">
                       <div>
-                        <p className="text-sm font-medium">{review.reviewer_name || "Belum ditugaskan"}</p>
+                        <p className="text-sm font-medium">{reviewSignatureLabels[reviewSignatureRole(review.reviewer_type)]} · {review.reviewer_name || "Belum ditugaskan"}</p>
                         <p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p>
                       </div>
                       <Badge variant="outline" className="h-fit">{review.status}</Badge>
                     </div>
                     {items.length > 0 && <ReviewRatingTable rows={items} />}
                     <p className="whitespace-pre-wrap text-sm">{review.general_comments}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => onPreview(review)}>
+                        <FileCheck2 /> Pratinjau dokumen
+                      </Button>
+                      {review.reviewer_name && ["Draft", "Pending Approval"].includes(review.status) && (
+                        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void onApprove(review.id)}>
+                          Sahkan review
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1973,7 +2046,15 @@ function PromptWorkspace({language,depth}:{language:string;depth:string}) {
 function DocumentPreview({ row, page }: { row: DisplayRow; page: PageKey }) {
   const isLoa = page === "loa";
   return (
-    <article className="print-document space-y-5 rounded-md border bg-card p-5 sm:p-8">
+    <DocumentQrExport
+      kind={isLoa ? "loa" : "invoice"}
+      id={getRowId(row)}
+      filename={valueAsText(row[isLoa ? "loa_number" : "invoice_number"])}
+      signer={isLoa ? valueAsText(row["signatory_name"]) : invoiceSigner(row["items"]) ?? "Tim keuangan"}
+      signingRole={isLoa ? "Penandatangan LoA" : "Penandatangan Invoice"}
+      {...(isLoa && typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
+    >
+      <div className="space-y-5">
       <div className="border-b-2 pb-4 text-center">
         <p className="font-serif text-base font-bold uppercase">{valueAsText(row["journal_name"])}</p>
         <p className="mt-1 text-xs text-muted-foreground">Legal Advice JM · JurnalDesk AI</p>
@@ -1991,6 +2072,7 @@ function DocumentPreview({ row, page }: { row: DisplayRow; page: PageKey }) {
       </div>
       {isLoa && <div className="grid gap-4 pt-2 sm:grid-cols-2"><DetailValue label="Penulis" value={valueAsText(row["authors_text"])} /><DetailValue label="Penandatangan" value={valueAsText(row["signatory_name"])} /></div>}
       {!isLoa && <p className="text-xs leading-5 text-muted-foreground">Rincian pembayaran dan status invoice mengikuti data yang tercatat pada workspace.</p>}
-    </article>
+      </div>
+    </DocumentQrExport>
   );
 }
