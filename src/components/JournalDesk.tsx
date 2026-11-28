@@ -505,7 +505,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: Per
         { key: "e_issn", label: "E-ISSN" },
         { key: "p_issn", label: "P-ISSN" },
         { key: "default_apc", label: "APC bawaan (IDR)", kind: "number", required: true },
-        { key: "manager_name", label: "Nama Journal Manager" },
+        { key: "manager_name", label: "Journal Manager", kind: "select", required: true, options: personnel.filter((person) => person.role === "editor").map((person) => ({ value: person.fullName, label: person.fullName })) },
         { key: "address", label: "Alamat kop jurnal", kind: "textarea" },
         { key: "website", label: "Situs jurnal" },
         { key: "phone", label: "Telepon / WhatsApp redaksi" },
