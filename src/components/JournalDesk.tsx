@@ -1924,8 +1924,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             </DocumentQrExport>
             </DocumentReferencePreview>
           ) : activePage === "loa" ? (
-            <DocumentReferencePreview key={getRowId(previewRow)}
-              reference={activePdfReference(data.templates, "loa", loaExportArticle?.journal_id ?? null)}>
+            <DocumentReferencePreview
+              key={getRowId(previewRow)}
+              reference={activePdfReference(data.templates, "loa", loaExportArticle?.journal_id ?? null)}
+              defaultView="document"
+            >
               <LoaDocumentPreview
                 row={previewRow}
                 article={loaExportArticle}
