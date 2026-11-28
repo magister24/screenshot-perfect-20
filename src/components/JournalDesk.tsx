@@ -1119,7 +1119,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <X />
           </Button>
         </div>
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+        <nav className="sidebar-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-5">
           {NAV_GROUPS.map((group) => (
             <section key={group.title}>
               <p className="mb-2 px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/55">{group.title}</p>
