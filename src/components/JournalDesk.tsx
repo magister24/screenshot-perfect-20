@@ -796,7 +796,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     }
   };
 
-  const uploadFile = async (bucket: "manuscripts" | "templates", id: string, file: File) => {
+  const uploadFile = async (bucket: "manuscripts" | "templates" | "journal-logos", id: string, file: File) => {
     const path = `${id}/${Date.now()}-${safeFileName(file.name)}`;
     const options = file.type ? { upsert: false, contentType: file.type } : { upsert: false };
     const { error } = await supabase.storage.from(bucket).upload(path, file, options);
@@ -909,7 +909,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           if (error) throw new Error("Jurnal tidak dapat disimpan. Periksa kode jurnal.");
         }
         if (selectedFile) {
-          const storagePath = await uploadFile("templates", journalId, selectedFile);
+          const storagePath = await uploadFile("journal-logos", journalId, selectedFile);
           const { error } = await supabase.from("system_settings").upsert({
             key: `journal_logo:${journalId}`,
             value: { storagePath, filename: selectedFile.name, updatedAt: new Date().toISOString() },
