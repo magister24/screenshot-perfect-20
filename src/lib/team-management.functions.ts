@@ -93,6 +93,88 @@ export const setTeamMemberRole = createServerFn({ method: "POST" })
   });
 
 
+
+const personnelRoleSchema = z.enum(["reviewer", "editor", "finance", "author"]);
+const personnelSchema = z.object({
+  id: z.string().uuid(),
+  fullName: z.string().trim().min(2).max(160),
+  role: personnelRoleSchema,
+});
+type Personnel = z.infer<typeof personnelSchema>;
+const PERSONNEL_SETTING_KEY = "team_personnel";
+
+async function readPersonnel(supabaseAdmin: any): Promise<Personnel[]> {
+  const { data, error } = await supabaseAdmin
+    .from("system_settings")
+    .select("value")
+    .eq("key", PERSONNEL_SETTING_KEY)
+    .maybeSingle();
+  if (error) {
+    console.error("[Team management] Personnel lookup failed:", error);
+    throw new Error("Daftar personel gagal dimuat.");
+  }
+  if (!Array.isArray(data?.value)) return [];
+  return data.value.flatMap((item: unknown) => {
+    const parsed = personnelSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+async function writePersonnel(supabaseAdmin: any, personnel: Personnel[]) {
+  const { error } = await supabaseAdmin.from("system_settings").upsert({
+    key: PERSONNEL_SETTING_KEY,
+    value: personnel,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "key" });
+  if (error) {
+    console.error("[Team management] Personnel save failed:", error);
+    throw new Error("Data personel gagal disimpan.");
+  }
+}
+
+export const getPersonnel = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return readPersonnel(supabaseAdmin);
+  });
+
+export const addPersonnel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(160),
+    role: personnelRoleSchema,
+  }))
+  .handler(async ({ context, data }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const personnel = await readPersonnel(supabaseAdmin);
+    const normalizedName = data.fullName.trim().replace(/\\s+/g, " ").toLocaleLowerCase("id");
+    if (personnel.some((item) =>
+      item.role === data.role &&
+      item.fullName.trim().replace(/\\s+/g, " ").toLocaleLowerCase("id") === normalizedName
+    )) {
+      throw new Error("Personel dengan nama dan peran tersebut sudah terdaftar.");
+    }
+    const created: Personnel = { id: crypto.randomUUID(), fullName: data.fullName.trim().replace(/\\s+/g, " "), role: data.role };
+    await writePersonnel(supabaseAdmin, [...personnel, created]);
+    return created;
+  });
+
+export const deletePersonnel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ context, data }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const personnel = await readPersonnel(supabaseAdmin);
+    const next = personnel.filter((item) => item.id !== data.id);
+    if (next.length === personnel.length) throw new Error("Personel tidak ditemukan.");
+    await writePersonnel(supabaseAdmin, next);
+    return { ok: true };
+  });
+
 export const setJournalSigner = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
