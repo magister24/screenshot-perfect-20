@@ -1907,7 +1907,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           ) : activePage === "loa" ? (
             <DocumentReferencePreview key={getRowId(previewRow)}
               reference={activePdfReference(data.templates, "loa", loaExportArticle?.journal_id ?? null)}>
-              <LoaDocumentPreview row={previewRow} article={loaExportArticle} />
+              <LoaDocumentPreview
+                row={previewRow}
+                article={loaExportArticle}
+                journalRecord={data.journals.find((item) => item.id === loaExportArticle?.journal_id)}
+              />
             </DocumentReferencePreview>
           ) : <InvoiceDocumentPreview key={getRowId(previewRow)} row={previewRow} data={data} />)}
 
@@ -2302,7 +2306,11 @@ function PromptWorkspace({language,depth}:{language:string;depth:string}) {
 }
 
 
-function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: JournalWorkspaceData["articles"][number] | undefined }) {
+function LoaDocumentPreview({ row, article, journalRecord }: {
+  row: DisplayRow;
+  article: JournalWorkspaceData["articles"][number] | undefined;
+  journalRecord?: JournalWorkspaceData["journals"][number];
+}) {
   const journal = typeof row["journal_name"] === "string" && row["journal_name"].trim()
     ? row["journal_name"] : "jurnal";
   const authors = readArticleAuthors(article?.authors);
@@ -2331,8 +2339,8 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
         authors={authors.map((author) => author.name).filter(Boolean).join("; ")}
         authorDetails={authors.map((author) => ({ name: author.name, affiliation: author.affiliation }))}
         affiliations={affiliations.join("; ")}
-        volume={valueAsText(row["volume"]) || valueAsText(article?.volume) || ""}
-        issue={valueAsText(row["issue"]) || valueAsText(article?.issue) || ""}
+        volume={valueAsText(row["volume"]) || valueAsText(article?.volume) || valueAsText(journalRecord?.volume) || ""}
+        issue={valueAsText(row["issue"]) || valueAsText(article?.issue) || valueAsText(journalRecord?.issue) || ""}
         doi={doi}
         revoked={row["status"] === "Revoked"}
       />
