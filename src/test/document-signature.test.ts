@@ -18,6 +18,8 @@ it("mengikat QR ke dokumen dan posisi penandatangan yang berbeda", async () => {
   expect(await readDocumentToken(tokens[2]!)).toEqual({ kind: "reviewer_2", id: "record-1" });
   expect(await readDocumentToken(tokens[2]!.replace("reviewer_2", "reviewer_1"))).toBeNull();
   expect(await readDocumentToken(tokens[0]!.replace("record-1", "record-2"))).toBeNull();
+  expect(await readDocumentToken("record-1")).toBeNull();
+  expect(await readDocumentToken("INV-2026-0001")).toBeNull();
   expect(reviewCanBeVerified("Draft")).toBe(false);
   expect(reviewCanBeVerified("Approved")).toBe(true);
 });
@@ -25,8 +27,8 @@ it("mengikat QR ke dokumen dan posisi penandatangan yang berbeda", async () => {
 it("menanam PNG QR ke dokumen Word dan menyimpan penandatangan pada data invoice", async () => {
   const png = await toDataURL("https://example.test/verify/test");
   const content = wordDocumentWithQr(`<html><body><img src="${png}"></body></html>`, png);
-  const image = content.split("Content-Location: signature.png\r\n\r\n")[1]?.split("\r\n--")[0];
-  expect(image?.replaceAll("\r\n", "")).toBe(png.split(",")[1]);
+  const image = content.split("Content-Location: signature.png\\r\\n\\r\\n")[1]?.split("\\r\\n--")[0];
+  expect(image?.replaceAll("\\r\\n", "")).toBe(png.split(",")[1]);
   expect(invoiceSigner([{ description: "APC", invoice_signer: "Keuangan Jurnal" }])).toBe(
     "Keuangan Jurnal",
   );
