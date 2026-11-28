@@ -10,6 +10,7 @@ const knownBases = [
   "https://generativelanguage.googleapis.com/v1beta/openai",
   "https://ai.gateway.lovable.dev/v1",
   "https://partner.api-github.com/v1",
+  "https://router.classai.id/v1",
 ];
 
 const knownAliases = new Map([

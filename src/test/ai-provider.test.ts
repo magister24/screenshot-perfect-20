@@ -59,6 +59,10 @@ describe("Konfigurasi AI", () => {
       }),
     );
   });
+  it("menghapus garis miring terakhir pada Base URL ClassAI", () => {
+    vi.stubEnv("AI_PROVIDER_BASE_URLS", "");
+    expect(providerBase("https://router.classai.id/v1/")).toBe("https://router.classai.id/v1");
+  });
   it("menolak URL tak dikenal sebelum mengirim kunci", async () => {
     const request = vi.fn();
     vi.stubGlobal("fetch", request);
