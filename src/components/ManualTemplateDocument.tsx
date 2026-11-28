@@ -5,6 +5,8 @@ import { LoaExportLetter } from "./LoaExportLetter";
 import { useRef } from "react";
 import { invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
 import { Button } from "@/components/ui/button";
+import { JournalLetterhead } from "./JournalLetterhead";
+import type { JournalWorkspaceData } from "@/lib/journal-domain";
 
 const layouts = {
   review: {
@@ -95,11 +97,15 @@ export function ManualTemplateDocument({
   values,
   journalName,
   exportName,
+  journal,
+  settings = [],
 }: {
   type: unknown;
   values: Record<string, unknown>;
   journalName: string | undefined;
   exportName?: string;
+  journal?: JournalWorkspaceData["journals"][number];
+  settings?: JournalWorkspaceData["settings"];
 }) {
   const documentRef = useRef<HTMLElement>(null);
   const layout = templateLayout(type);
@@ -142,6 +148,7 @@ export function ManualTemplateDocument({
           overflowWrap: "anywhere",
         }}
       >
+        <JournalLetterhead journal={journal} settings={settings} />
         {type === "review" ? (
           <PeerReviewExportForm
             title={value("detail0") ?? ""}
