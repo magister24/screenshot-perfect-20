@@ -84,7 +84,23 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   };
 
   if (isLoading) return <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Memuat daftar pengguna…</div>;
-  if (isError) return <Card><CardContent className="space-y-3 p-6"><p className="text-sm text-destructive">Data pengguna tidak dapat dimuat. Pastikan akun Anda memiliki peran Administrator.</p><Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button></CardContent></Card>;
+  if (isError) {
+    const errorMessage = error instanceof Error ? error.message : "Terjadi kesalahan yang belum dikenali.";
+    return (
+      <Card>
+        <CardContent className="space-y-3 p-6">
+          <div className="space-y-1">
+            <p className="font-semibold text-destructive">Manajemen peran gagal dimuat</p>
+            <p className="text-sm text-muted-foreground">{errorMessage}</p>
+          </div>
+          <div className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
+            Jika pesan menyebut role Administrator, akun Anda perlu diberi role admin. Jika menyebut SUPABASE_SERVICE_ROLE_KEY, konfigurasi server Supabase perlu dilengkapi di Secrets Lovable.
+          </div>
+          <Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const eligible = (role: Role) => members.filter((member) => member.roles.includes(role));
 
