@@ -72,7 +72,7 @@ function ResetPasswordPage() {
     <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10">
       <section className="w-full max-w-md">
         <Link to="/" className="mb-7 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Kembali ke masuk</Link>
-        <div className="mb-5 flex size-11 items-center justify-center rounded-md bg-primary text-primary-foreground"><KeyRound className="size-5" /></div>
+        <div className="mb-5 flex size-11 items-center justify-center rounded-md editorial-cover text-white"><KeyRound className="size-5" /></div>
         <h1 className="text-2xl font-bold">{recoveryReady ? "Buat kata sandi baru" : "Pulihkan akses akun"}</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">{recoveryReady ? "Pilih kata sandi baru untuk akun jurnal Anda." : "Kami akan mengirim tautan pemulihan ke alamat email akun Anda."}</p>
         {message && <p role="status" className="mt-5 rounded-md border bg-muted/50 px-3 py-2.5 text-sm">{message}</p>}
