@@ -1,3 +1,4 @@
+import { activePdfReference, DocumentReferencePreview, templatePdfReference } from "./DocumentReferencePreview";
 import { LoaExportLetter, loaUsesReferenceBrand } from "./LoaExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { DocumentQrExport } from "./DocumentQrExport";
@@ -858,9 +859,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         const id = rowId || crypto.randomUUID();
         let filePath = typeof editingRow?.["file_url"] === "string" ? editingRow["file_url"] : null;
         const manual = value("template_mode") === "manual";
-        const newFile = manual ? null : selectedFile;
-        if (newFile) filePath = await uploadFile("templates", id, newFile);
-        if (!manual && !filePath) throw new Error("Pilih berkas template untuk diunggah.");
+        const newFile = selectedFile;
+        if (manual && newFile && !/\.pdf$/i.test(newFile.name)) {
+          throw new Error("Berkas acuan untuk template manual harus berformat PDF.");
+        }
+        if (!manual && !newFile && !filePath) throw new Error("Pilih berkas template untuk diunggah.");
         const previousFields = editingRow?.["fields"];
         const fields = isJsonRecord(previousFields) ? { ...previousFields } as Record<string, Json> : {};
         if (manual) {
@@ -888,6 +891,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         } else {
           delete fields["manualDocument"];
         }
+        if (newFile) filePath = await uploadFile("templates", id, newFile);
         const payload = {
           fields,
           name: value("name"),
@@ -1209,6 +1213,12 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     ? data.articles.find((article) => article.id === previewRow?.["article_id"])
     : undefined;
   const reviewExportJournal = data.journals.find((journal) => journal.id === reviewExportArticle?.journal_id);
+  const loaExportArticle = activePage === "loa"
+    ? data.articles.find((article) => article.id === previewRow?.["article_id"])
+    : undefined;
+  const templateReference = previewRow && activePage === "templates"
+    ? templatePdfReference(previewRow["file_url"], previewRow["filename"])
+    : undefined;
   const activeArticle = articleDetail
     ? data.articles.find((article) => article.id === getRowId(articleDetail))
     : undefined;
@@ -1495,8 +1505,15 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                       })}
                     </div>
                     <ManualTemplateItemFields type={formValues["type"]} items={templateItems} onChange={setTemplateItems} />
+                    {selectedFile && /\.pdf$/i.test(selectedFile.name) && (
+                      <details>
+                        <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau PDF acuan asli</summary>
+                        <TemplateDocumentPreview key={`${selectedFile.name}-${selectedFile.lastModified}`}
+                          path="" filename={selectedFile.name} file={selectedFile} />
+                      </details>
+                    )}
                     <details>
-                      <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau template</summary>
+                      <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau isian template</summary>
                       <ManualTemplateDocument
                         type={formValues["type"]}
                         journalName={data.journals[0]?.name}
@@ -1512,19 +1529,20 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 )}
               </div>
             )}
-            {fieldsHaveFile(activePage) && (activePage !== "templates" || formValues["template_mode"] === "upload") && (
+            {fieldsHaveFile(activePage) && (
               <div>
-                <Label htmlFor="journal-upload" className="mb-1.5 block text-xs font-semibold">Berkas {activePage === "articles" ? "naskah" : "template"}</Label>
+                <Label htmlFor="journal-upload" className="mb-1.5 block text-xs font-semibold">{activePage === "articles" ? "Berkas naskah"
+                  : formValues["template_mode"] === "manual" ? "PDF acuan asli (opsional)" : "Berkas template"}</Label>
                 <Input
                   id="journal-upload"
                   type="file"
-                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : formValues["template_mode"] === "manual" ? ".pdf,application/pdf" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
                   onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
               </div>
             )}
-            {activePage === "templates" && formValues["template_mode"] === "upload" && typeof editingRow?.["file_url"] === "string" && (
+            {activePage === "templates" && typeof editingRow?.["file_url"] === "string" && (
               <Button type="button" variant="outline" onClick={() => {
                 const path = editingRow?.["file_url"];
                 if (typeof path === "string") void openPrivateFile("templates", path);
@@ -1622,13 +1640,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       </Dialog>
 
       <Dialog open={Boolean(previewRow)} onOpenChange={(open) => { if (!open) setPreviewRow(null); }}>
-        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" || activePage === "ai-review" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
+        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" || activePage === "ai-review" || activePage === "loa" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
           <DialogHeader className="no-print">
             <DialogTitle>{activePage === "templates" ? "Pratinjau template" : activePage === "loa" ? "Pratinjau Letter of Acceptance" : activePage === "ai-review" ? "Pratinjau laporan review" : "Pratinjau invoice APC"}</DialogTitle>
             <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : activePage === "ai-review" ? "id" : "invoice_number"])}</DialogDescription>
           </DialogHeader>
           {previewRow && (activePage === "templates" ? (
             !previewRow["file_url"] || (isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])) ? (
+              <DocumentReferencePreview key={getRowId(previewRow)} reference={templateReference} documentLabel="Isian template">
               <ManualTemplateDocument
                 type={previewRow["type"]}
                 journalName={data.journals[0]?.name}
@@ -1636,12 +1655,15 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   ? previewRow["fields"]["manualDocument"] : {}}
                 exportName={valueAsText(previewRow["name"])}
               />
+              </DocumentReferencePreview>
             ) : <TemplateDocumentPreview
               key={String(previewRow["id"])}
               path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
             />
           ) : activePage === "ai-review" ? (
+            <DocumentReferencePreview key={getRowId(previewRow)}
+              reference={activePdfReference(data.templates, "review", reviewExportArticle?.journal_id ?? null)}>
             <DocumentQrExport
               key={getRowId(previewRow)}
               kind="review"
@@ -1660,9 +1682,12 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 recommendation={typeof previewRow["final_recommendation"] === "string" ? previewRow["final_recommendation"] : ""}
               />
             </DocumentQrExport>
+            </DocumentReferencePreview>
           ) : activePage === "loa" ? (
-            <LoaDocumentPreview key={getRowId(previewRow)} row={previewRow}
-              article={data.articles.find((article) => article.id === previewRow["article_id"])} />
+            <DocumentReferencePreview key={getRowId(previewRow)}
+              reference={activePdfReference(data.templates, "loa", loaExportArticle?.journal_id ?? null)}>
+              <LoaDocumentPreview row={previewRow} article={loaExportArticle} />
+            </DocumentReferencePreview>
           ) : <DocumentPreview key={getRowId(previewRow)} row={previewRow} />)}
 
         </DialogContent>

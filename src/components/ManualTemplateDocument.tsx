@@ -1,4 +1,5 @@
-import { ReviewRatingTable } from "./ReviewRatingTable";
+import { PeerReviewExportForm } from "./PeerReviewExportForm";
+import { LoaExportLetter } from "./LoaExportLetter";
 import { useRef, type CSSProperties } from "react";
 import { formatIdr } from "@/lib/journal-domain";
 import { invoiceSubtotal, invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 const layouts = {
   review: {
     name: "Review naskah",
-    title: "LEMBAR REVIEW NASKAH",
+    title: "FORMULIR REVIEW ARTIKEL/ARTICLE REVIEW FORM",
     fields: [
       ["Judul artikel", "Judul naskah yang ditinjau"],
       ["Reviewer", "Nama reviewer"],
@@ -28,7 +29,7 @@ const layouts = {
   },
   loa: {
     name: "Letter of Acceptance",
-    title: "LETTER OF ACCEPTANCE",
+    title: "SURAT PENERIMAAN ARTIKEL",
     fields: [
       ["Judul artikel", "Judul naskah yang diterima"],
       ["Penulis", "Nama penulis"],
@@ -70,6 +71,19 @@ export function manualTemplateFields(type: unknown) {
       label,
       placeholder,
     })),
+    ...(type === "review"
+      ? [
+          { key: "eIssn", label: "E-ISSN", placeholder: "" },
+          { key: "revisionTime", label: "Waktu Revisi", placeholder: "" },
+        ]
+      : type === "loa"
+        ? [
+            { key: "affiliation", label: "Afiliasi", placeholder: "" },
+            { key: "volume", label: "Volume", placeholder: "" },
+            { key: "issue", label: "Nomor terbitan", placeholder: "" },
+            { key: "doi", label: "DOI", placeholder: "" },
+          ]
+        : []),
     { key: "body", label: layout.bodyLabel, placeholder: layout.body },
     { key: "signatory", label: "Nama penandatangan", placeholder: "Nama penandatangan" },
   ];
@@ -98,6 +112,8 @@ export function ManualTemplateDocument({
           fields.find((field) => field.key === key)?.placeholder;
   };
   const details = [fields[2]!, fields[3]!, ...fields.slice(4, 4 + layout.fields.length)];
+  const isReferenceFormat = type === "review" || type === "loa";
+  const entered = (key: string) => (typeof values[key] === "string" ? values[key].trim() : "");
 
   function downloadWord() {
     if (!documentRef.current || !exportName) return;
@@ -117,7 +133,7 @@ export function ManualTemplateDocument({
     <>
       <article
         ref={documentRef}
-        className="print-document min-w-0 rounded-md border bg-white text-black"
+        className={`print-document min-w-0 bg-white text-black ${isReferenceFormat ? "reference-document-sheet" : "rounded-md border"}`}
         style={{
           padding: "2rem",
           fontFamily: "Georgia, serif",
@@ -125,44 +141,71 @@ export function ManualTemplateDocument({
           overflowWrap: "anywhere",
         }}
       >
-        <header
-          style={{ textAlign: "center", borderBottom: "2px solid #222", paddingBottom: "1rem" }}
-        >
-          <p style={{ fontWeight: 700, textTransform: "uppercase" }}>{value("journal")}</p>
-          <h3 style={{ fontWeight: 700, fontSize: "1.25rem" }}>{value("heading")}</h3>
-        </header>
-        <dl style={{ margin: "1.5rem 0" }}>
-          {details.map(({ key, label }) => (
-            <div key={key} style={{ marginBottom: "0.5rem" }}>
-              <dt style={{ fontWeight: 700 }}>{label}</dt>
-              <dd>{value(key)}</dd>
-            </div>
-          ))}
-        </dl>
-        {(type === "review" || type === "loa") && questions.length > 0 && (
-          <section style={{ marginBottom: "1.5rem" }}>
-            <h4 style={{ fontWeight: 700 }}>
-              {type === "review" ? "Pertanyaan review" : "Poin konfirmasi LoA"}
-            </h4>
-            <ReviewRatingTable rows={questions.map((question) => ({ question }))} />
-          </section>
-        )}
-        {type === "invoice" && (
-          <InvoiceTemplateTable
-            items={invoiceItems}
-            legacyTotal={
-              invoiceItems.every((item) => item.unitPrice === "") &&
-              typeof values["detail2"] === "string"
-                ? values["detail2"]
-                : ""
-            }
+        {type === "review" ? (
+          <PeerReviewExportForm
+            title={value("detail0") ?? ""}
+            date={value("date") ?? ""}
+            eIssn={entered("eIssn")}
+            items={[]}
+            questions={questions}
+            comments={entered("body")}
+            recommendation={entered("detail2")}
+            revisionTime={entered("revisionTime") || "—"}
+            heading={entered("heading") || templateLayout(type).title}
           />
+        ) : type === "loa" ? (
+          <LoaExportLetter
+            number={value("number") ?? ""}
+            journal={value("journal") ?? ""}
+            title={value("detail0") ?? ""}
+            authors={value("detail1") ?? ""}
+            addressee=""
+            affiliations={entered("affiliation")}
+            volume={entered("volume") || entered("detail2")}
+            issue={entered("issue")}
+            doi={entered("doi")}
+            heading={entered("heading") || templateLayout(type).title}
+            {...(entered("body") ? { statement: entered("body") } : {})}
+            questions={questions}
+          />
+        ) : (
+          <>
+            <header
+              style={{ textAlign: "center", borderBottom: "2px solid #222", paddingBottom: "1rem" }}
+            >
+              <p style={{ fontWeight: 700, textTransform: "uppercase" }}>{value("journal")}</p>
+              <h3 style={{ fontWeight: 700, fontSize: "1.25rem" }}>{value("heading")}</h3>
+            </header>
+            <dl style={{ margin: "1.5rem 0" }}>
+              {details.map(({ key, label }) => (
+                <div key={key} style={{ marginBottom: "0.5rem" }}>
+                  <dt style={{ fontWeight: 700 }}>{label}</dt>
+                  <dd>{value(key)}</dd>
+                </div>
+              ))}
+            </dl>
+            {type === "invoice" && (
+              <InvoiceTemplateTable
+                items={invoiceItems}
+                legacyTotal={
+                  invoiceItems.every((item) => item.unitPrice === "") &&
+                  typeof values["detail2"] === "string"
+                    ? values["detail2"]
+                    : ""
+                }
+              />
+            )}
+            <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
+            <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
+          </>
         )}
-        <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
-        <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
         <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
           <p>Penandatangan</p>
-          <p style={{ marginTop: "1rem", fontWeight: 700 }}>{value("signatory")}</p>
+          <p style={{ marginTop: "1rem", fontWeight: 700 }}>
+            {entered("signatory") ||
+              (type === "review" ? entered("detail1") : "") ||
+              "Nama penandatangan"}
+          </p>
         </footer>
       </article>
       {exportName && (

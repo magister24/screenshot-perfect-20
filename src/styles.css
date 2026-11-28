@@ -282,3 +282,28 @@
     break-after: auto;
   }
 }
+
+
+@media screen {
+  .reference-document-sheet {
+    width: 100%;
+    max-width: 8.5in;
+    min-height: 11in;
+    margin-inline: auto;
+    border: 1px solid #d4d4d4;
+  }
+}
+
+@page journal-letter {
+  size: letter;
+  margin: 0.55in;
+}
+
+@media print {
+  .reference-document-sheet {
+    page: journal-letter;
+    min-height: 0;
+    color: #171717;
+    background: #fff;
+  }
+}

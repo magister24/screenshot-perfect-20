@@ -18,10 +18,7 @@ export type ManualTemplateItems = {
 
 const defaultQuestions: Record<string, string[]> = {
   review: defaultReviewQuestions,
-  loa: [
-    "Apakah judul dan nama penulis sudah sesuai dengan naskah yang diterima?",
-    "Apakah informasi edisi dan jadwal terbit sudah dikonfirmasi?",
-  ],
+  loa: [],
 };
 
 export function readManualTemplateItems(

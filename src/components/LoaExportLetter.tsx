@@ -1,3 +1,4 @@
+import { ReviewRatingTable } from "./ReviewRatingTable";
 import type { CSSProperties } from "react";
 
 const cell: CSSProperties = { border: "1px solid #222", padding: "0.08rem 0.35rem" };
@@ -45,6 +46,9 @@ export function LoaExportLetter({
   issue,
   doi,
   revoked = false,
+  heading = "SURAT PENERIMAAN ARTIKEL",
+  statement,
+  questions = [],
 }: {
   number: string;
   journal: string;
@@ -56,6 +60,9 @@ export function LoaExportLetter({
   issue: string;
   doi: string;
   revoked?: boolean;
+  heading?: string;
+  statement?: string;
+  questions?: string[];
 }) {
   return (
     <div
@@ -69,9 +76,7 @@ export function LoaExportLetter({
     >
       <div style={{ position: "relative" }}>
         <header style={{ textAlign: "center", marginBottom: "1.65rem" }}>
-          <h3 style={{ fontSize: "11pt", fontWeight: 700, marginBottom: "0.35rem" }}>
-            SURAT PENERIMAAN ARTIKEL
-          </h3>
+          <h3 style={{ fontSize: "11pt", fontWeight: 700, marginBottom: "0.35rem" }}>{heading}</h3>
           <p style={{ fontWeight: 700, textDecoration: "underline" }}>Nomor : {number}</p>
           {revoked && (
             <p style={{ color: "#a50000", fontWeight: 700, marginTop: "0.45rem" }}>DICABUT</p>
@@ -97,8 +102,12 @@ export function LoaExportLetter({
           ]}
         />
         <p style={{ margin: "0.9rem 0 0.55rem" }}>
-          Telah <strong>DITERIMA UNTUK DITERBITKAN (ACCEPTED FOR PUBLICATION)</strong> pada{" "}
-          <strong>{journal}</strong>.
+          {statement || (
+            <>
+              Telah <strong>DITERIMA UNTUK DITERBITKAN (ACCEPTED FOR PUBLICATION)</strong> pada{" "}
+              <strong>{journal}</strong>.
+            </>
+          )}
         </p>
         <p style={{ margin: "0.5rem 0" }}>
           Artikel tersebut telah melalui proses proses editorial dan penalaahan dengan kebijakan dan
@@ -125,6 +134,12 @@ export function LoaExportLetter({
           <strong>{journal}</strong>. Kami mengucapkan terima kasih atas kontribusi penulis dalam
           pengembangan ilmu pengetahuan melalui publikasi ilmiah.
         </p>
+        {questions.length > 0 && (
+          <section style={{ marginTop: "1rem" }}>
+            <h4 style={{ fontWeight: 700 }}>Poin konfirmasi LoA</h4>
+            <ReviewRatingTable rows={questions.map((question) => ({ question }))} />
+          </section>
+        )}
       </div>
     </div>
   );

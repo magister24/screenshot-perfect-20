@@ -3,7 +3,15 @@ import { Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
-export function TemplateDocumentPreview({ path, filename }: { path: string; filename: string }) {
+export function TemplateDocumentPreview({
+  path,
+  filename,
+  file,
+}: {
+  path: string;
+  filename: string;
+  file?: File;
+}) {
   const pages = useRef<HTMLDivElement>(null);
   const [fileUrl, setFileUrl] = useState("");
   const [ready, setReady] = useState(false);
@@ -12,12 +20,15 @@ export function TemplateDocumentPreview({ path, filename }: { path: string; file
   const isDocx = /\.docx$/i.test(filename);
 
   useEffect(() => {
-    if (!path) return;
+    if (!path && !file) return;
     let cancelled = false;
     let objectUrl = "";
 
     async function load() {
-      const { data, error } = await supabase.storage.from("templates").download(path);
+      const result = file
+        ? { data: file, error: null }
+        : await supabase.storage.from("templates").download(path);
+      const { data, error } = result;
       if (error || !data) throw new Error("Berkas template tidak dapat dibuka.");
       if (cancelled) return;
 
@@ -52,9 +63,9 @@ export function TemplateDocumentPreview({ path, filename }: { path: string; file
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path, isPdf, isDocx]);
+  }, [path, isPdf, isDocx, file]);
 
-  if (!path) return <p role="status">Template ini belum memiliki berkas.</p>;
+  if (!path && !file) return <p role="status">Template ini belum memiliki berkas.</p>;
 
   return (
     <>
@@ -70,7 +81,11 @@ export function TemplateDocumentPreview({ path, filename }: { path: string; file
       )}
       {isDocx && <div ref={pages} className="print-document template-word-preview overflow-auto" />}
       {isPdf && fileUrl && (
-        <iframe className="h-[62vh] w-full rounded-md border" src={fileUrl} title={filename} />
+        <iframe
+          className="h-[68vh] w-full rounded-md border"
+          src={fileUrl + "#view=FitH"}
+          title={filename}
+        />
       )}
       {ready && !isPdf && !isDocx && (
         <p role="status" className="text-sm">

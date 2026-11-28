@@ -73,7 +73,7 @@ export function DocumentQrExport({
     <>
       <article
         ref={documentRef}
-        className="print-document"
+        className={`print-document ${kind === "invoice" ? "" : "reference-document-sheet"}`}
         style={{
           color: "#171717",
           background: "#fff",

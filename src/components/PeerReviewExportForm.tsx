@@ -41,6 +41,9 @@ export function PeerReviewExportForm({
   items,
   comments,
   recommendation,
+  questions,
+  heading = "FORMULIR REVIEW ARTIKEL/ARTICLE REVIEW FORM",
+  revisionTime = "—",
 }: {
   title: string;
   date: string;
@@ -48,8 +51,11 @@ export function PeerReviewExportForm({
   items: unknown;
   comments: string;
   recommendation: string;
+  questions?: string[];
+  heading?: string;
+  revisionTime?: string;
 }) {
-  const rows = readReviewItems(items);
+  const rows = questions ? questions.map((question) => ({ question })) : readReviewItems(items);
   const chosen = recommendation.trim().toLowerCase();
   return (
     <div
@@ -59,7 +65,7 @@ export function PeerReviewExportForm({
         <p style={{ textAlign: "right", fontSize: "9pt", fontWeight: 700 }}>E-ISSN: {eIssn}</p>
       )}
       <h3 style={{ fontSize: "12pt", fontWeight: 700, textAlign: "center", marginTop: "0.7rem" }}>
-        FORMULIR REVIEW ARTIKEL/ARTICLE REVIEW FORM
+        {heading}
       </h3>
       <h4 style={band}>ARTIKEL / ARTICLE</h4>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -78,7 +84,7 @@ export function PeerReviewExportForm({
             <th scope="row" style={{ ...labelCell, textAlign: "left", fontWeight: 400 }}>
               Waktu Revisi
             </th>
-            <td>: —</td>
+            <td>: {revisionTime}</td>
           </tr>
         </tbody>
       </table>

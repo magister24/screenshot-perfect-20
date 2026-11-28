@@ -8,9 +8,9 @@ import {
 
 describe("Template dokumen manual", () => {
   it.each([
-    ["review", "LEMBAR REVIEW NASKAH", "Rekomendasi"],
+    ["review", "FORMULIR REVIEW ARTIKEL/ARTICLE REVIEW FORM", "Rekomendasi"],
     ["invoice", "INVOICE ARTICLE PROCESSING CHARGE", "Ditagihkan kepada"],
-    ["loa", "LETTER OF ACCEPTANCE", "Edisi"],
+    ["loa", "SURAT PENERIMAAN ARTIKEL", "Edisi"],
   ] as const)("merender tata letak %s dengan input yang sesuai", (type, title, label) => {
     expect(defaultTemplateTypes).toContain(type);
     expect(manualTemplateFields(type)).toContainEqual(expect.objectContaining({ label }));
@@ -23,7 +23,7 @@ describe("Template dokumen manual", () => {
       />,
     );
     expect(getByRole("heading", { name: title })).toBeInTheDocument();
-    expect(getByText("<Judul aman>")).toBeInTheDocument();
+    expect(getByText(/<Judul aman>/)).toBeInTheDocument();
     expect(getByText("Editor Uji")).toBeInTheDocument();
     expect(getByRole("button", { name: "Unduh DOC" })).toBeInTheDocument();
     expect(getByRole("button", { name: "Cetak / simpan PDF" })).toBeInTheDocument();
