@@ -22,3 +22,11 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Konfigurasi AI JurnalDesk
+
+Di Secrets server Lovable, simpan `AI_PROVIDER_ENCRYPTION_KEY` berupa 32 byte acak dalam Base64 (buat secara lokal dengan `openssl rand -base64 32`). Simpan salinan aman. Mengganti secret memerlukan pemasukan ulang API key. Server memakai konfigurasi Supabase service role yang sudah digunakan aplikasi untuk membuat bucket privat `journal-provider-secrets`. Batasi akses bucket ini ke server. Cadangan JSON aplikasi tidak mencakup API key.
+
+Di **Pengaturan AI**, masukkan Base URL API kompatibel OpenAI dan API key, lalu pilih model chat yang terdeteksi dari `GET /models`. Pengambilan daftar model tidak menguji kuota inferensi. OpenAI, DeepSeek, OpenRouter, Groq, Gemini (endpoint kompatibel OpenAI), serta Lovable Gateway tersedia sebagai alamat bawaan. Untuk server khusus, tambahkan Base URL HTTPS tepercaya ke `AI_PROVIDER_BASE_URLS` di Secrets, pisahkan dengan koma. Saat menggunakan gateway tanpa autentikasi, biarkan API key kosong.
+
+Aktifkan penyedia agar dapat dipilih pada Review sejawat. Saat diminta pengguna, server mengirim judul dan abstrak ke `POST /chat/completions`. Hasilnya disimpan sebagai draf untuk pemeriksaan reviewer.

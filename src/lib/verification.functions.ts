@@ -88,12 +88,14 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
       const { data: reviewById, error: reviewIdError } = await supabaseAdmin
         .from("reviews")
         .select("id, article_id, reviewer_name, created_at")
+        .not("status", "in", '("Draft","Draft sample","Pending Approval")')
         .eq("id", data.token)
         .maybeSingle();
       if (reviewIdError) throw reviewIdError;
       const review = reviewById ?? (await supabaseAdmin
         .from("reviews")
         .select("id, article_id, reviewer_name, created_at")
+        .not("status", "in", '("Draft","Draft sample","Pending Approval")')
         .eq("article_id", data.token)
         .limit(1)
         .maybeSingle()).data;
