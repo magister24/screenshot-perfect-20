@@ -63,6 +63,7 @@ import {
   FileText,
   FolderArchive,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Pencil,
@@ -2273,7 +2274,24 @@ function ReviewWorkspace({
             <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
             {!data.aiProviders.some(p=>p.status==="Active") && <p className="text-sm text-muted-foreground">Aktifkan penyedia di Pengaturan AI untuk memulai.</p>}
             {articleId && !data.articles.find(a=>a.id===articleId)?.abstract?.trim() && <p className="text-sm text-muted-foreground">Isi abstrak artikel sebelum meminta review.</p>}
-            <Button type="submit" disabled={busy || !data.aiProviders.some(p => p.status === "Active" && p.id === providerId) || !data.articles.find(a => a.id === articleId)?.abstract?.trim()} className="w-full"><Sparkles />{busy ? "Menyimpan draf…" : "Buat draf review"}</Button>
+            {busy && (
+              <div role="status" aria-live="polite" className="ai-review-scanning relative isolate overflow-hidden rounded-xl border border-cyan-400/40 bg-slate-950 p-4 text-cyan-50 shadow-[0_0_28px_rgba(34,211,238,0.18)]">
+                <div className="ai-review-orbit" aria-hidden="true"><span /><span /><span /></div>
+                <div className="relative z-10 flex items-center gap-3">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-full border border-cyan-300/50 bg-cyan-300/10 shadow-[0_0_22px_rgba(34,211,238,0.35)]"><Loader2 className="size-5 animate-spin text-cyan-300" /></div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold tracking-wide">AI sedang menganalisis naskah</p>
+                    <p className="mt-1 text-xs text-cyan-100/75">Mengevaluasi abstrak, struktur penilaian, dan rekomendasi reviewer…</p>
+                  </div>
+                  <Sparkles className="ai-review-sparkle size-5 shrink-0 text-cyan-300" />
+                </div>
+                <div className="ai-review-progress relative z-10 mt-4 h-1 overflow-hidden rounded-full bg-cyan-100/15"><span /></div>
+              </div>
+            )}
+            <Button type="submit" disabled={busy || !data.aiProviders.some(p => p.status === "Active" && p.id === providerId) || !data.articles.find(a => a.id === articleId)?.abstract?.trim()} className="ai-review-trigger relative w-full overflow-hidden">
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {busy ? "AI sedang mereview…" : "Analisis & Review dengan AI"}
+            </Button>
           </form>
         </section>
         <section className="rounded-md border bg-card">
