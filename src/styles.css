@@ -241,3 +241,44 @@
     box-shadow: none;
   }
 }
+
+@media print {
+  body:has(> .document-preview-dialog) > :not(.document-preview-dialog),
+  .document-preview-dialog > button {
+    display: none !important;
+  }
+
+  .document-preview-dialog {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    translate: none !important;
+  }
+
+  .template-word-preview {
+    overflow: visible !important;
+  }
+
+  .template-word-preview .docx-wrapper {
+    display: block;
+    padding: 0;
+    background: white;
+  }
+
+  .template-word-preview .docx-wrapper > section.docx {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+
+  .template-word-preview .docx-wrapper > section.docx:last-child {
+    break-after: auto;
+  }
+}

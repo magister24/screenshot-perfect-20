@@ -1,3 +1,10 @@
+import { TemplateDocumentPreview } from "./TemplateDocumentPreview";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { reviewPrompt } from "@/lib/review-prompt";
 import { ProviderModelFields } from "./ProviderModelFields";
 import { draftFromProvider, saveProvider, deleteProvider } from "@/lib/ai-provider.functions";
@@ -1329,7 +1336,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 <Input
                   id="journal-upload"
                   type="file"
-                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
                   onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
@@ -1421,20 +1428,26 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       </Dialog>
 
       <Dialog open={Boolean(previewRow)} onOpenChange={(open) => { if (!open) setPreviewRow(null); }}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
           <DialogHeader className="no-print">
-            <DialogTitle>{activePage === "loa" ? "Pratinjau Letter of Acceptance" : "Pratinjau invoice APC"}</DialogTitle>
-            <DialogDescription>{valueAsText(previewRow?.[activePage === "loa" ? "loa_number" : "invoice_number"])}</DialogDescription>
+            <DialogTitle>{activePage === "templates" ? "Pratinjau template" : activePage === "loa" ? "Pratinjau Letter of Acceptance" : "Pratinjau invoice APC"}</DialogTitle>
+            <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : "invoice_number"])}</DialogDescription>
           </DialogHeader>
-          {previewRow && <DocumentPreview row={previewRow} page={activePage} />}
-          <div className="no-print flex flex-wrap justify-between gap-2 border-t pt-4">
+          {previewRow && (activePage === "templates" ? (
+            <TemplateDocumentPreview
+              key={String(previewRow["id"])}
+              path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
+              filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
+            />
+          ) : <DocumentPreview row={previewRow} page={activePage} />)}
+          {activePage !== "templates" && <div className="no-print flex flex-wrap justify-between gap-2 border-t pt-4">
             {activePage === "loa" && typeof previewRow?.["verification_token"] === "string" && (
               <a className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium text-primary hover:bg-muted" href={`/verify/${encodeURIComponent(previewRow["verification_token"])}`} target="_blank" rel="noreferrer">
                 <QrCode className="size-4" /> Tautan verifikasi
               </a>
             )}
             <Button variant="outline" onClick={() => window.print()}><Download /> Cetak / simpan PDF</Button>
-          </div>
+          </div>}
         </DialogContent>
       </Dialog>
     </div>
@@ -1470,7 +1483,9 @@ function DataTable({
   onArticleDetail: (row: DisplayRow) => void;
   onCreate?: () => void;
 }) {
-  const hasActions = canEdit || canDelete || page === "articles" || page === "archive" || page === "loa" || page === "invoices";
+  const canViewArticle = page === "articles" || page === "archive";
+  const canPreviewDocument = page === "loa" || page === "invoices" || page === "templates";
+  const hasActions = canEdit || canDelete || canViewArticle || canPreviewDocument;
   if (rows.length === 0) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center border-y px-5 py-12 text-center">
@@ -1491,7 +1506,7 @@ function DataTable({
           <thead className="border-b bg-muted/70 text-xs text-muted-foreground">
             <tr>
               {columns.map((column) => <th key={column.key} className="px-4 py-3 font-semibold">{column.label}</th>)}
-              {hasActions && <th className="w-32 px-4 py-3 text-right font-semibold">Tindakan</th>}
+              {hasActions && <th className="w-32 px-4 py-3 text-right font-semibold">Aksi</th>}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -1508,16 +1523,38 @@ function DataTable({
                   ))}
                   {hasActions && (
                     <td className="px-4 py-2 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {(page === "articles" || page === "archive") && (
-                          <Button variant="ghost" size="icon" title="Lihat rincian" aria-label="Lihat rincian" onClick={() => onArticleDetail(row)}><Eye /></Button>
-                        )}
-                        {(page === "loa" || page === "invoices") && (
-                          <Button variant="ghost" size="icon" title="Pratinjau dokumen" aria-label="Pratinjau dokumen" onClick={() => onPreview(row)}><FileCheck2 /></Button>
-                        )}
-                        {canEdit && <Button variant="ghost" size="icon" title="Ubah data" aria-label="Ubah data" onClick={() => onEdit(row)}><Pencil /></Button>}
-                        {canDelete && <Button variant="ghost" size="icon" title="Hapus data" aria-label="Hapus data" className="text-destructive hover:text-destructive" onClick={() => onDelete(row)}><Trash2 /></Button>}
-                      </div>
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="sm">
+                            Aksi <ChevronDown />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {canViewArticle && (
+                            <DropdownMenuItem onSelect={() => onArticleDetail(row)}>
+                              <Eye /> Lihat rincian
+                            </DropdownMenuItem>
+                          )}
+                          {canPreviewDocument && (
+                            <DropdownMenuItem onSelect={() => onPreview(row)}>
+                              <FileCheck2 /> Pratinjau dokumen
+                            </DropdownMenuItem>
+                          )}
+                          {canEdit && (
+                            <DropdownMenuItem onSelect={() => onEdit(row)}>
+                              <Pencil /> Edit
+                            </DropdownMenuItem>
+                          )}
+                          {canDelete && (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onSelect={() => onDelete(row)}
+                            >
+                              <Trash2 /> Hapus
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   )}
                 </tr>
