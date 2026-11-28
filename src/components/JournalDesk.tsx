@@ -315,9 +315,9 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
   team: { title: "Manajemen peran & penandatangan", description: "Kelola peran Reviewer, Journal Manager, dan Keuangan serta penandatangan QR per jurnal.", columns: [] },
   signatures: {
     title: "Penandatangan & QR",
-    description: "Pilih reviewer terdaftar untuk dicantumkan sebagai penandatangan dokumen.",
+    description: "Kelola penandatangan Reviewer, Journal Manager, dan Keuangan. QR dokumen dibuat saat dokumen terkait diterbitkan.",
     columns: [
-      { key: "name", label: "Reviewer penandatangan" },
+      { key: "name", label: "Nama penandatangan" },
       { key: "role", label: "Jabatan" },
       { key: "affiliation", label: "Afiliasi" },
       { key: "qr_mode", label: "Mode verifikasi" },
@@ -553,7 +553,16 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "notes", label: "Catatan", kind: "textarea" },
       ];
     case "signatures":
-      return [{ key: "reviewer_id", label: "Reviewer penandatangan", kind: "select", required: true, options: reviewerOptions }];
+      return [
+        { key: "signer_type", label: "Peran penandatangan", kind: "select", required: true, options: [
+          { value: "reviewer", label: "Reviewer" },
+          { value: "manager", label: "Journal Manager" },
+          { value: "finance", label: "Keuangan" },
+        ] },
+        { key: "reviewer_id", label: "Pilih reviewer", kind: "select", options: reviewerOptions },
+        { key: "journal_id", label: "Jurnal", kind: "select", options: data.journals.map((journal) => ({ value: journal.id, label: journal.code + " · " + journal.name })) },
+        { key: "signer_name", label: "Nama penandatangan" },
+      ];
     case "ai-settings":
       return [
         { key: "name", label: "Nama penyedia", required: true },
@@ -616,10 +625,18 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     values["amount"] ||= String(invoice?.remaining_amount ?? 0);
   }
   if (page === "signatures") {
+    const role = typeof row?.["role"] === "string" ? row["role"] : "";
+    const signerType = role === "Journal Manager" ? "manager" : role === "Keuangan" ? "finance" : "reviewer";
     const linkedReviewer = typeof row?.["reviewer_id"] === "string" && data.reviewers.some((reviewer) => reviewer.id === row["reviewer_id"])
       ? row["reviewer_id"]
       : data.reviewers[0]?.id;
+    values["signer_type"] = signerType;
     values["reviewer_id"] = typeof linkedReviewer === "string" ? linkedReviewer : "";
+    values["signer_name"] = typeof row?.["name"] === "string" ? row["name"] : "";
+    const linkedJournal = signerType === "manager"
+      ? data.journals.find((journal) => journal.manager_name === row?.["name"])
+      : signerType === "finance" ? data.journals.find((journal) => journal.finance_name === row?.["name"]) : undefined;
+    values["journal_id"] = linkedJournal?.id ?? data.journals[0]?.id ?? "";
     values["qr_mode"] = "dynamic";
   }
   if (page === "ai-settings") {
@@ -1024,9 +1041,24 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         });
         if (error) throw new Error("Pembayaran tidak dapat dicatat. Periksa invoice dan nominalnya.");
       } else if (activePage === "signatures") {
-        const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
-        if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
-        const payload = signatoryFromReviewer(reviewer);
+        const signerType = value("signer_type");
+        let payload: TablesInsert<"signatories">;
+        if (signerType === "reviewer") {
+          const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
+          if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
+          payload = signatoryFromReviewer(reviewer);
+        } else {
+          const journal = data.journals.find((item) => item.id === value("journal_id"));
+          if (!journal) throw new Error("Pilih jurnal untuk penandatangan.");
+          const signerName = value("signer_name") || (signerType === "manager" ? journal.manager_name : journal.finance_name) || "";
+          if (signerName.trim().length < 2) throw new Error("Isi nama penandatangan terlebih dahulu.");
+          const roleLabel = signerType === "manager" ? "Journal Manager" : "Keuangan";
+          const journalUpdate = signerType === "manager"
+            ? await supabase.from("journals").update({ manager_name: signerName.trim() }).eq("id", journal.id)
+            : await supabase.from("journals").update({ finance_name: signerName.trim() }).eq("id", journal.id);
+          if (journalUpdate.error) throw new Error("Nama penandatangan jurnal tidak dapat diperbarui.");
+          payload = { reviewer_id: null, name: signerName.trim(), role: roleLabel, affiliation: journal.publisher, qr_mode: "dynamic", active: true };
+        }
         const result = editingRow
           ? await supabase.from("signatories").update(payload).eq("id", rowId)
           : await supabase.from("signatories").insert(payload);
@@ -1450,7 +1482,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                     <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari pada daftar" placeholder="Cari pada daftar ini" className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" />
                   </div>
                   {pageMeta.canCreate && (
-                    <Button onClick={() => openNew()} disabled={(activePage === "payments" && data.invoices.length === 0) || (activePage === "signatures" && data.reviewers.length === 0)}>
+                    <Button onClick={() => openNew()} disabled={activePage === "payments" && data.invoices.length === 0}>
                       <Plus />
                       {activePage === "payments" ? "Catat pembayaran" : activePage === "articles" ? "Tambah artikel" : `Tambah ${pageMeta.title.toLocaleLowerCase()}`}
                     </Button>
@@ -1462,7 +1494,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 <p className="mb-4 text-sm text-muted-foreground">Buat invoice terlebih dahulu sebelum mencatat pembayaran.</p>
               )}
           {activePage === "signatures" && data.reviewers.length === 0 && (
-            <p className="mb-4 text-sm text-muted-foreground">Tambahkan reviewer terlebih dahulu agar dapat dipilih sebagai penandatangan QR.</p>
+            <p className="mb-4 text-sm text-muted-foreground">Belum ada reviewer. Anda tetap dapat menambahkan penandatangan Journal Manager atau Keuangan.</p>
           )}
 
               {activePage === "articles" && filteredRows.length > 0 && (
@@ -1495,7 +1527,12 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           <form onSubmit={handleSave} className="space-y-4">
             {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles" || activePage === "loa") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
-              {fieldsForPage(activePage, data).map((field) => (
+              {fieldsForPage(activePage, data)
+                .filter((field) => activePage !== "signatures" || field.key === "signer_type" ||
+                  (field.key === "reviewer_id" && formValues["signer_type"] === "reviewer") ||
+                  (field.key === "journal_id" && formValues["signer_type"] !== "reviewer") ||
+                  (field.key === "signer_name" && formValues["signer_type"] !== "reviewer"))
+                .map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
                   <Label htmlFor={`field-${field.key}`} className="mb-1.5 block text-xs font-semibold">{field.label}</Label>
                   {field.kind === "textarea" ? (
@@ -1511,7 +1548,17 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                     <Select value={formValues[field.key] || "none"} onValueChange={(selected) => {
                       if (activePage === "templates" && field.key === "type" && selected !== formValues["type"])
                         setTemplateItems(readManualTemplateItems(selected));
-                      setFormValues((current) => ({ ...current, [field.key]: selected === "none" ? "" : selected }));
+                      setFormValues((current) => {
+                        const next = { ...current, [field.key]: selected === "none" ? "" : selected };
+                        if (activePage === "signatures" && (field.key === "journal_id" || field.key === "signer_type")) {
+                          const selectedType = field.key === "signer_type" ? selected : current["signer_type"];
+                          const selectedJournalId = field.key === "journal_id" ? selected : current["journal_id"];
+                          const journal = data.journals.find((item) => item.id === selectedJournalId);
+                          if (journal && selectedType !== "reviewer") next["signer_name"] = selectedType === "manager"
+                            ? journal.manager_name ?? "" : journal.finance_name ?? "";
+                        }
+                        return next;
+                      });
                     }}>
                       <SelectTrigger id={`field-${field.key}`}><SelectValue placeholder="Pilih salah satu" /></SelectTrigger>
                       <SelectContent>
