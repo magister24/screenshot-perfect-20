@@ -1247,7 +1247,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               {activePage === "ai-settings" && (
                 <div className="mb-5 flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground">
                   <Sparkles className="mt-0.5 size-4 shrink-0" />
-                  <p>Masukkan Base URL API yang kompatibel dengan OpenAI dan pilih model chat dari daftar penyedia. Kunci yang disimpan dienkripsi di server.</p>
                 </div>
               )}
           {activePage === "payments" && data.invoices.length === 0 && (
