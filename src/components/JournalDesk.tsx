@@ -320,7 +320,7 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
     description: "Kelola penandatangan Reviewer, Journal Manager, dan Keuangan. QR dokumen dibuat saat dokumen terkait diterbitkan.",
     columns: [
       { key: "name", label: "Nama penandatangan" },
-      { key: "role", label: "Jabatan" },
+      { key: "role", label: "Peran" },
       { key: "affiliation", label: "Afiliasi" },
       { key: "qr_mode", label: "Mode verifikasi" },
       { key: "active", label: "Status" },
@@ -463,7 +463,7 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
         return {
           ...signatory,
           name: reviewer?.name ?? signatory.name,
-          role: reviewer?.title ?? signatory.role,
+          role: reviewer ? "Reviewer" : signatory.role,
           affiliation: reviewer?.affiliation ?? signatory.affiliation,
         } as unknown as DisplayRow;
       });
@@ -2287,8 +2287,7 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
       id={getRowId(row)}
       filename={valueAsText(row["loa_number"])}
       signer={valueAsText(row["signatory_name"])}
-      signingRole={typeof row["signatory_role"] === "string" && row["signatory_role"].trim()
-        ? row["signatory_role"] : "Penandatangan LoA"}
+      signingRole="Journal Manager"
       signatureDate={loaUsesReferenceBrand(journal) ? `Kendari, ${date}`.trim() : date}
       {...(typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
     >
