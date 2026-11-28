@@ -1278,11 +1278,18 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       for (const table of tables) {
         const allRows: unknown[] = [];
         let offset = 0;
+        const sortColumn = table === "system_settings"
+          ? "key"
+          : table === "audit_logs"
+            ? "timestamp"
+            : table === "recycle_bin"
+              ? "deleted_at"
+              : "id";
         while (true) {
           const { data: rows, error } = await supabase
             .from(table)
             .select("*")
-            .order("created_at", { ascending: true })
+            .order(sortColumn, { ascending: true })
             .range(offset, offset + pageSize - 1);
           if (error) throw new Error(`Tabel ${table} gagal dicadangkan: ${error.message}`);
           const page = rows ?? [];
