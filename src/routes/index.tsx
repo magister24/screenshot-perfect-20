@@ -99,8 +99,6 @@ function SignInPage() {
             <p className="mt-5 max-w-lg text-base leading-7 text-sidebar-foreground/70">Naskah, review sejawat, surat penerimaan, dan pembayaran APC tersusun dalam satu ruang kerja.</p>
           </div>
           <p className="text-xs text-sidebar-foreground/50">Akses ruang kerja hanya untuk akun yang diundang.</p>
-          <div aria-hidden="true" className="absolute bottom-28 right-0 h-56 w-56 translate-x-1/3 rounded-full border border-sidebar-border/70" />
-          <div aria-hidden="true" className="absolute bottom-36 right-12 h-32 w-32 rounded-full border border-sidebar-border/60" />
         </section>
 
         <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">

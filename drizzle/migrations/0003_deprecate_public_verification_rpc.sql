@@ -1,0 +1,2 @@
+revoke all on function public.verify_document(text) from public, anon, authenticated;
+comment on function public.verify_document(text) is 'DEPRECATED: public verification is handled by the token-validated TanStack server function; direct RPC execution is disabled.';

@@ -607,7 +607,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [reviewerName, setReviewerName] = useState(data.reviewers[0]?.name ?? "");
   const [reviewDepth, setReviewDepth] = useState("deep");
   const [reviewLanguage, setReviewLanguage] = useState("id");
-  const [restoreInputValue, setRestoreInputValue] = useState("");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -1029,7 +1028,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         }
         if (error) throw new Error(`Data ${table} tidak dapat dipulihkan.`);
       }
-      setRestoreInputValue("");
       await refreshWorkspace();
       showNotice("success", "Pemulihan cadangan selesai.");
     } catch (error) {
@@ -1186,8 +1184,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           ) : activePage === "backup" ? (
             <BackupWorkspace
               busy={busy}
-              restoreInputValue={restoreInputValue}
-              setRestoreInputValue={setRestoreInputValue}
               onDownload={downloadBackup}
               onRestore={restoreBackup}
             />
@@ -1640,14 +1636,10 @@ function ReviewWorkspace({
 
 function BackupWorkspace({
   busy,
-  restoreInputValue,
-  setRestoreInputValue,
   onDownload,
   onRestore,
 }: {
   busy: boolean;
-  restoreInputValue: string;
-  setRestoreInputValue: (value: string) => void;
   onDownload: () => void;
   onRestore: (file: File | undefined) => void;
 }) {
@@ -1666,7 +1658,7 @@ function BackupWorkspace({
           <h3 className="mt-4 text-sm font-semibold">Pulihkan cadangan</h3>
           <p className="mt-1 text-sm text-muted-foreground">Pulihkan berkas JSON yang sebelumnya dibuat dari workspace ini. Data dengan ID sama akan diperbarui.</p>
           <Label htmlFor="restore-backup" className="sr-only">Pilih berkas cadangan</Label>
-          <Input id="restore-backup" type="file" accept="application/json,.json" value={restoreInputValue} onChange={(event) => { setRestoreInputValue(event.target.value); onRestore(event.target.files?.[0]); }} className="mt-4" />
+          <Input id="restore-backup" type="file" accept="application/json,.json" onChange={(event) => { const file = event.currentTarget.files?.[0]; onRestore(file); event.currentTarget.value = ""; }} className="mt-4" />
           <p className="mt-2 text-xs text-warning-foreground">Pemulihan berjalan bertahap; unduh cadangan sebelum mengganti data.</p>
         </section>
       </div>

@@ -15,6 +15,20 @@
       "when": 1795864363010,
       "tag": "0001_record_invoice_payments_atomically",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795865180376,
+      "tag": "0002_tighten_journal_database_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795865238530,
+      "tag": "0003_deprecate_public_verification_rpc",
+      "breakpoints": true
     }
   ]
 }
