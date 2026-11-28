@@ -2307,7 +2307,6 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
     ? row["journal_name"] : "jurnal";
   const authors = readArticleAuthors(article?.authors);
   const affiliations = [...new Set(authors.map((author) => author.affiliation.trim()).filter(Boolean))];
-  const journalRecord = article ? undefined : undefined;
   const issued = typeof row["date"] === "string" ? new Date(`${row["date"].slice(0, 10)}T00:00:00Z`) : undefined;
   const date = issued && Number.isFinite(issued.getTime()) ? new Intl.DateTimeFormat("id-ID", {
     day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
