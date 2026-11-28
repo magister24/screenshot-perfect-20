@@ -181,7 +181,6 @@ const NAV_GROUPS: { title: string; items: { id: PageKey; label: string; icon: Lu
     items: [
       { id: "journals", label: "Jurnal", icon: BookOpen },
       { id: "templates", label: "Template", icon: ClipboardList },
-      { id: "reviewers", label: "Reviewer", icon: Users },
       { id: "signatures", label: "Tanda tangan QR", icon: QrCode },
       { id: "team", label: "Manajemen peran", icon: Users },
     ],
@@ -1401,7 +1400,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             </div>
           )}
           {activePage === "team" ? (
-            <TeamManagement journals={data.journals} />
+            <TeamManagement journals={data.journals} reviewerCount={data.reviewers.length} onManageReviewers={() => setActivePage("reviewers")} />
           ) : activePage === "dashboard" ? (
             <Dashboard data={data} onCreate={() => openNew("articles")} onNavigate={setActivePage} />
           ) : activePage === "ai-review" ? (
@@ -1446,6 +1445,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   <p className="mt-1 text-sm text-muted-foreground">{pageMeta.description}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {activePage === "reviewers" && <Button variant="outline" onClick={() => setActivePage("team")}><Users className="mr-2 size-4" />Kembali ke Manajemen Peran</Button>}
                   <div className="flex w-full items-center gap-2 rounded-md border bg-card px-3 md:hidden">
                     <Search className="size-4 shrink-0 text-muted-foreground" />
                     <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari pada daftar" placeholder="Cari pada daftar ini" className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" />
