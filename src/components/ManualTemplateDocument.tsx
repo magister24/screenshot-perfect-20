@@ -125,7 +125,7 @@ export function ManualTemplateDocument({
   function downloadWord() {
     if (!documentRef.current || !exportName) return;
     const html =
-      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+      '<!doctype html><html><head><meta charset="utf-8"><style>html,body,.journal-export-document,.journal-export-document *{font-size:12px!important;line-height:1.5!important}body{font-family:Georgia,serif}</style></head><body>' +
       documentRef.current.outerHTML +
       "</body></html>";
     const url = URL.createObjectURL(new Blob([html], { type: "application/msword" }));
@@ -140,9 +140,10 @@ export function ManualTemplateDocument({
     <>
       <article
         ref={documentRef}
-        className={`print-document min-w-0 bg-white text-black ${isReferenceFormat ? "reference-document-sheet" : "rounded-md border"}`}
+        className={`journal-export-document print-document min-w-0 bg-white text-black ${isReferenceFormat ? "reference-document-sheet" : "rounded-md border"}`}
         style={{
           padding: "2rem",
+          fontSize: "12px",
           fontFamily: "Georgia, serif",
           lineHeight: 1.6,
           overflowWrap: "anywhere",
