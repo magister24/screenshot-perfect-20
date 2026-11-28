@@ -125,6 +125,7 @@ import {
   type JournalWorkspaceData,
 } from "@/lib/journal-domain";
 import { cn } from "@/lib/utils";
+import { createZipBlob } from "@/lib/backup-archive";
 
 type PageKey =
   | "dashboard"
@@ -1268,22 +1269,133 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         "invoices", "payments", "signatories", "ai_providers", "ai_usage_logs",
         "system_settings", "audit_logs", "recycle_bin",
       ] as const;
-      const entries = await Promise.all(tables.map(async (table) => {
-        const { data: rows, error } = await supabase.from(table).select("*");
-        if (error) throw new Error("Cadangan data tidak dapat dibuat.");
-        return [table, rows] as const;
-      }));
-      const content = JSON.stringify({ format: "legal-advice-jm-backup", version: 1, exportedAt: new Date().toISOString(), data: Object.fromEntries(entries) }, null, 2);
-      const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `legal-advice-jm-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      showNotice("success", "Berkas cadangan berhasil diunduh.");
+      const exportedData: Record<string, unknown> = {};
+      const tableCounts: Record<string, number> = {};
+      const pageSize = 1000;
+
+      // PostgREST normally limits responses to 1,000 rows. Page every table so
+      // older records are not silently omitted from the backup.
+      for (const table of tables) {
+        const allRows: unknown[] = [];
+        let offset = 0;
+        while (true) {
+          const { data: rows, error } = await supabase
+            .from(table)
+            .select("*")
+            .order("created_at", { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw new Error(`Tabel ${table} gagal dicadangkan: ${error.message}`);
+          const page = rows ?? [];
+          allRows.push(...page);
+          if (page.length < pageSize) break;
+          offset += pageSize;
+        }
+        exportedData[table] = allRows;
+        tableCounts[table] = allRows.length;
+      }
+
+      // Keep account mapping information, but never export passwords or tokens.
+      const { data: authResult } = await supabase.auth.getUser();
+      const currentUser = authResult.user;
+      if (currentUser) {
+        exportedData["backup_account"] = {
+          id: currentUser.id,
+          email: currentUser.email ?? null,
+          created_at: currentUser.created_at ?? null,
+        };
+        const { data: profile } = await supabase.from("profiles").select("*").eq("user_id", currentUser.id).maybeSingle();
+        if (profile) exportedData["current_profile"] = profile;
+        const { data: roles } = await supabase.from("user_roles").select("*").eq("user_id", currentUser.id);
+        if (roles) exportedData["current_user_roles"] = roles;
+      }
+
+      const exportedAt = new Date().toISOString();
+      const databaseBackup = {
+        format: "legal-advice-jm-backup",
+        version: 2,
+        exportedAt,
+        scope: "authenticated-user-readable-records",
+        tableCounts,
+        data: exportedData,
+        notes: [
+          "Only records readable by the signed-in account under current database policies are included.",
+          "Authentication passwords, refresh tokens, and service secrets are never exported.",
+          "Storage files are provided separately in the companion ZIP archive.",
+        ],
+      };
+      const databaseText = JSON.stringify(databaseBackup, null, 2);
+      const databaseUrl = URL.createObjectURL(new Blob([databaseText], { type: "application/json" }));
+      const databaseLink = document.createElement("a");
+      databaseLink.href = databaseUrl;
+      databaseLink.download = `jurnaldesk-database-${exportedAt.slice(0, 10)}.json`;
+      document.body.appendChild(databaseLink);
+      databaseLink.click();
+      databaseLink.remove();
+      window.setTimeout(() => URL.revokeObjectURL(databaseUrl), 1500);
+
+      // Download original files from every bucket used by this application.
+      const bucketNames = ["journal-logos", "manuscripts", "templates", "signatures", "watermarks", "backups"] as const;
+      const archiveFiles: { path: string; data: Uint8Array }[] = [];
+      const storageManifest: { bucket: string; path: string; size_bytes: number; content_type: string | null }[] = [];
+      const listFolder = async (bucket: typeof bucketNames[number], prefix = ""): Promise<void> => {
+        let offset = 0;
+        while (true) {
+          const { data: objects, error } = await supabase.storage.from(bucket).list(prefix, {
+            limit: 100,
+            offset,
+            sortBy: { column: "name", order: "asc" },
+          });
+          if (error) throw new Error(`Daftar berkas bucket ${bucket} gagal dibaca: ${error.message}`);
+          const entries = objects ?? [];
+          for (const entry of entries) {
+            const objectPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (entry.id == null && !entry.metadata) {
+              await listFolder(bucket, objectPath);
+              continue;
+            }
+            const { data: blob, error: downloadError } = await supabase.storage.from(bucket).download(objectPath);
+            if (downloadError) throw new Error(`Berkas ${bucket}/${objectPath} gagal diunduh: ${downloadError.message}`);
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            archiveFiles.push({ path: `storage/${bucket}/${objectPath}`, data: bytes });
+            storageManifest.push({
+              bucket,
+              path: objectPath,
+              size_bytes: bytes.byteLength,
+              content_type: blob.type || null,
+            });
+          }
+          if (entries.length < 100) break;
+          offset += 100;
+        }
+      };
+
+      for (const bucket of bucketNames) await listFolder(bucket);
+      const manifest = {
+        format: "legal-advice-jm-storage-backup",
+        version: 1,
+        exportedAt,
+        bucketNames,
+        objectCount: storageManifest.length,
+        objects: storageManifest,
+      };
+      archiveFiles.unshift({
+        path: "storage-manifest.json",
+        data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+      });
+      const storageBlob = createZipBlob(archiveFiles);
+      const storageUrl = URL.createObjectURL(storageBlob);
+      const storageLink = document.createElement("a");
+      storageLink.href = storageUrl;
+      storageLink.download = `jurnaldesk-storage-${exportedAt.slice(0, 10)}.zip`;
+      document.body.appendChild(storageLink);
+      storageLink.click();
+      storageLink.remove();
+      window.setTimeout(() => URL.revokeObjectURL(storageUrl), 3000);
+
+      showNotice("success", `Backup selesai: ${Object.values(tableCounts).reduce((sum, count) => sum + count, 0)} baris data dan ${storageManifest.length} file Storage. Simpan kedua berkas di tempat aman.`);
     } catch (error) {
       console.error("Backup could not be created.", error);
-      showNotice("error", "Berkas cadangan tidak dapat dibuat.");
+      showNotice("error", error instanceof Error ? error.message : "Backup tidak lengkap. Periksa izin akses dan coba lagi.");
     } finally {
       setBusy(false);
     }
@@ -2346,13 +2458,13 @@ function BackupWorkspace({
 }) {
   return (
     <div className="space-y-6">
-      <div className="pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Berkas cadangan berisi data aplikasi, bukan file dokumen atau akun pengguna.</p></div>
+      <div className="pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Backup menghasilkan dua berkas: JSON untuk data tabel dan ZIP untuk dokumen dari Storage. Akun dan kata sandi tidak disertakan.</p></div>
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-md border bg-card p-5">
           <div className="flex size-10 items-center justify-center rounded-md bg-secondary text-secondary-foreground"><Download className="size-5" /></div>
           <h3 className="mt-4 text-sm font-semibold">Unduh cadangan</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Unduh data jurnal, artikel, review, tagihan, dan pengaturan dalam satu berkas JSON.</p>
-          <Button className="mt-5" onClick={onDownload} disabled={busy}><Download />{busy ? "Menyiapkan…" : "Unduh berkas JSON"}</Button>
+          <p className="mt-1 text-sm text-muted-foreground">Unduh seluruh baris tabel yang dapat diakses akun Anda (dengan pagination) serta file logo, naskah, template, tanda tangan, watermark, dan arsip.</p>
+          <Button className="mt-5" onClick={onDownload} disabled={busy}><Download />{busy ? "Menyiapkan…" : "Unduh backup data + file"}</Button>
         </section>
         <section className="rounded-md border bg-card p-5">
           <div className="flex size-10 items-center justify-center rounded-md bg-accent text-accent-foreground"><Upload className="size-5" /></div>
