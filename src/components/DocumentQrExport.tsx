@@ -109,7 +109,8 @@ export function DocumentQrExport({
           color: "#171717",
           background: "#fff",
           fontFamily: '"Times New Roman", Times, serif',
-          fontSize: "11px",\n          lineHeight: 1.4,
+          fontSize: "11px",
+          lineHeight: 1.4,
           padding: kind === "loa" ? "1rem clamp(1rem, 4vw, 2rem)" : "1rem",
           overflowWrap: "anywhere",
         }}
