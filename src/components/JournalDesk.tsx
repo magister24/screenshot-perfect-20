@@ -881,8 +881,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         }
       } else if (activePage === "journals") {
         const journalId = rowId || crypto.randomUUID();
-        if (selectedFile && (!["image/png", "image/jpeg", "image/webp"].includes(selectedFile.type) || selectedFile.size > 2 * 1024 * 1024)) {
-          throw new Error("Logo harus berupa PNG, JPG, atau WebP dengan ukuran maksimal 2 MB.");
+        if (selectedFile && (!["image/png", "image/jpeg", "image/webp"].includes(selectedFile.type) || selectedFile.size > 5 * 1024 * 1024)) {
+          throw new Error("Logo harus berupa PNG, JPG, atau WebP dengan ukuran maksimal 5 MB.");
         }
         const payload = {
           name: value("name"),
@@ -1688,7 +1688,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   accept={activePage === "journals" ? "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" : activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : formValues["template_mode"] === "manual" ? ".pdf,application/pdf" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
                   onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 />
-                {activePage === "journals" && <p className="mt-1 text-xs text-muted-foreground">Unggah logo PNG, JPG, atau WebP maksimal 2 MB. Setiap jurnal memiliki logo kop masing-masing.</p>}
+                {activePage === "journals" && <p className="mt-1 text-xs text-muted-foreground">Unggah logo PNG, JPG, atau WebP maksimal 5 MB. Setiap jurnal memiliki logo kop masing-masing.</p>}
                 {activePage !== "journals" && <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>}
               </div>
             )}
