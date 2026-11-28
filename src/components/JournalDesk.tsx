@@ -1,4 +1,5 @@
 import { loaJournal, loaSignatory } from "@/lib/loa-signatory";
+import { TeamManagement } from "./TeamManagement";
 import { reviewDocumentDate } from "@/lib/review-document-date";
 import { InvoiceExportLetter, InvoiceIndexFooter } from "./InvoiceExportLetter";
 import { invoiceCanExportPaid, invoiceDocumentItems, invoiceDocumentSetting, invoiceItemsWithSignatory } from "@/lib/invoice-document";
@@ -133,6 +134,7 @@ type PageKey =
   | "journals"
   | "templates"
   | "reviewers"
+  | "team"
   | "signatures"
   | "ai-settings"
   | "prompts"
@@ -181,6 +183,7 @@ const NAV_GROUPS: { title: string; items: { id: PageKey; label: string; icon: Lu
       { id: "templates", label: "Template", icon: ClipboardList },
       { id: "reviewers", label: "Reviewer", icon: Users },
       { id: "signatures", label: "Tanda tangan QR", icon: QrCode },
+      { id: "team", label: "Manajemen peran", icon: Users },
     ],
   },
   {
@@ -310,6 +313,7 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
     canEdit: true,
     canDelete: true,
   },
+  team: { title: "Manajemen peran & penandatangan", description: "Kelola peran Reviewer, Journal Manager, dan Keuangan serta penandatangan QR per jurnal.", columns: [] },
   signatures: {
     title: "Penandatangan & QR",
     description: "Pilih reviewer terdaftar untuk dicantumkan sebagai penandatangan dokumen.",
@@ -1394,7 +1398,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               <Button variant="ghost" size="icon" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}><X /></Button>
             </div>
           )}
-          {activePage === "dashboard" ? (
+          {activePage === "team" ? (
+            <TeamManagement journals={data.journals} />
+          ) : activePage === "dashboard" ? (
             <Dashboard data={data} onCreate={() => openNew("articles")} onNavigate={setActivePage} />
           ) : activePage === "ai-review" ? (
             <ReviewWorkspace
