@@ -1104,7 +1104,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         ><span className="sr-only">Tutup menu</span></Button>
       )}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border editorial-cover text-sidebar-foreground transition-transform duration-200 lg:translate-x-0",
+        "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border editorial-sidebar text-sidebar-foreground transition-transform duration-200 lg:translate-x-0",
         mobileNavOpen ? "translate-x-0" : "-translate-x-full",
       )}>
         <div className="flex h-20 items-center gap-3 border-b border-sidebar-border px-5">
@@ -1556,7 +1556,7 @@ function Dashboard({
 
   return (
     <div className="space-y-7">
-      <section className="relative overflow-hidden rounded-md editorial-cover px-6 py-7 text-white md:flex md:items-end md:justify-between md:px-8 md:py-9">
+      <section className="relative overflow-hidden rounded-md editorial-banner px-6 py-7 text-white md:flex md:items-end md:justify-between md:px-8 md:py-9">
         <div className="max-w-2xl">
           <div className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-white/85"><ShieldCheck className="size-4" /> RUANG KERJA EDITORIAL</div>
           <h2 className="text-2xl font-bold md:text-3xl">{settings.appName}</h2>
