@@ -93,7 +93,7 @@ export function InvoiceExportLetter({
       className="journal-export-document"
       style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
     >
-      <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
+      <style>{`.journal-export-document, .journal-export-document * { font-family: "Times New Roman", Times, serif !important; font-size: 11px !important; line-height: 1.4 !important; }`}</style>
       <header style={{ borderBottom: "1px solid #222", paddingBottom: "0.2rem" }}>
         <p style={{ fontWeight: 700 }}>{journal}</p>
         {publisher && <p>{publisher}</p>}
@@ -154,7 +154,7 @@ export function InvoiceExportLetter({
           width: "100%",
           borderCollapse: "collapse",
           margin: "0.35rem 0",
-          fontSize: "10.5pt",
+          fontSize: "11px",
         }}
       >
         <thead style={{ display: "table-header-group" }}>
