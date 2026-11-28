@@ -190,55 +190,84 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               );
             })}
           </div>
-          {members.length + personnel.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun atau personel terdaftar.</p> : filteredMembers.length + filteredPersonnel.length === 0 ? <div className="rounded-lg border border-dashed px-4 py-8 text-center"><p className="font-medium">Belum ada data untuk peran ini</p><p className="mt-1 text-sm text-muted-foreground">Tambahkan akun atau personel dengan peran ini.</p></div> : (
-            <>
-              {filteredMembers.map((member) => (
-                <div key={member.user_id} className="rounded-lg border p-4">
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div className="min-w-0">
-                      <p className="font-semibold">{member.full_name || "Tanpa nama"}</p>
-                      <p className="break-all text-xs text-muted-foreground">{member.email}</p>
-                      {member.affiliation && <p className="mt-1 text-xs text-muted-foreground">{member.affiliation}</p>}
-                      <Badge variant="outline" className="mt-2">Akun login</Badge>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {member.roles.map((role) => {
-                        const option = roleOptions.find((item) => item.value === role);
-                        return <Badge key={role} variant="secondary">{option?.label ?? role}</Badge>;
-                      })}
-                      {member.roles.length === 0 && <Badge variant="outline">Belum ada peran</Badge>}
-                    </div>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {roleOptions.map((role) => {
-                      const active = member.roles.includes(role.value);
-                      const key = member.user_id + role.value;
-                      return (
-                        <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
-                          disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
-                          {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
-                          {active ? "Hapus " : "Tambah "}{role.label}
+          {members.length + personnel.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada akun atau personel terdaftar.</p>
+          ) : filteredMembers.length + filteredPersonnel.length === 0 ? (
+            <div className="rounded-lg border border-dashed px-4 py-8 text-center">
+              <p className="font-medium">Belum ada data untuk peran ini</p>
+              <p className="mt-1 text-sm text-muted-foreground">Tambahkan akun atau personel dengan peran ini.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+                <thead className="bg-muted/60">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold">Nama / Identitas</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Jenis akses</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Peran</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {filteredMembers.map((member) => (
+                    <tr key={member.user_id} className="align-top">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold">{member.full_name || "Tanpa nama"}</p>
+                        <p className="mt-0.5 break-all text-xs text-muted-foreground">{member.email}</p>
+                        {member.affiliation && <p className="mt-1 text-xs text-muted-foreground">{member.affiliation}</p>}
+                      </td>
+                      <td className="px-4 py-3"><Badge variant="outline">Akun login</Badge></td>
+                      <td className="px-4 py-3">
+                        <div className="flex max-w-[360px] flex-wrap gap-1.5">
+                          {member.roles.map((role) => {
+                            const option = roleOptions.find((item) => item.value === role);
+                            return <Badge key={role} variant="secondary">{option?.label ?? role}</Badge>;
+                          })}
+                          {member.roles.length === 0 && <span className="text-xs text-muted-foreground">Belum ada peran</span>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3"><Badge variant="secondary">Aktif</Badge></td>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-[230px] flex-wrap justify-end gap-1.5">
+                          {roleOptions.map((role) => {
+                            const active = member.roles.includes(role.value);
+                            const key = member.user_id + role.value;
+                            return (
+                              <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
+                                disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
+                                {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
+                                {active ? "Hapus " : "Tambah "}{role.label}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredPersonnel.map((person) => (
+                    <tr key={person.id} className="align-top">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold">{person.fullName}</p>
+                        {person.email && <p className="mt-0.5 break-all text-xs text-muted-foreground">{person.email}</p>}
+                        {person.affiliation && <p className="mt-1 text-xs text-muted-foreground">{person.affiliation}</p>}
+                      </td>
+                      <td className="px-4 py-3"><Badge variant="outline">Personel non-login</Badge></td>
+                      <td className="px-4 py-3">
+                        <Badge variant="secondary">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge>
+                      </td>
+                      <td className="px-4 py-3"><Badge variant="secondary">{person.source === "reviewers" ? "Reviewer aktif" : "Terdaftar"}</Badge></td>
+                      <td className="px-4 py-3 text-right">
+                        <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
+                          {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}
+                          {person.source === "reviewers" ? "Nonaktifkan" : "Hapus"}
                         </Button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              {filteredPersonnel.map((person) => (
-                <div key={person.id} className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="font-semibold">{person.fullName}</p>
-                    {person.email && <p className="break-all text-xs text-muted-foreground">{person.email}</p>}
-                    {person.affiliation && <p className="text-xs text-muted-foreground">{person.affiliation}</p>}
-                    <Badge variant="secondary" className="mt-1">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge>
-                    <div><Badge variant="outline" className="mt-2">Personel non-login</Badge></div>
-                  </div>
-                  <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
-                    {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}{person.source === "reviewers" ? "Nonaktifkan Reviewer" : "Hapus personel"}
-                  </Button>
-                </div>
-              ))}
-            </>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </CardContent>
       </Card>
