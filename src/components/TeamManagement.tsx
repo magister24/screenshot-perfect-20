@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,16 +28,6 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
   const [busyKey, setBusyKey] = useState("");
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
-
-  useEffect(() => {
-    setSelectedSigners((current) => {
-      const next = { ...current };
-      for (const journal of journals) {
-        if (next[journal.id] === undefined) next[journal.id] = "";
-      }
-      return next;
-    });
-  }, [journals]);
 
   const changeRole = async (userId: string, role: Role, enabled: boolean) => {
     const key = userId + role;
