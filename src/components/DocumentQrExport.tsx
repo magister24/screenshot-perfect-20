@@ -65,7 +65,7 @@ export function DocumentQrExport({
       '@page{size:letter portrait;margin:0}' +
       'html,body{width:8.5in;min-height:11in;margin:0;padding:0;background:#fff;color:#171717;font-family:"Times New Roman",Times,serif}' +
       '*,*::before,*::after{box-sizing:border-box}' +
-      '.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}' +
+      '.journal-export-document,.journal-export-document *{font-family:"Times New Roman",Times,serif!important;font-size:11px!important;line-height:1.4!important}' +
       '.print-document,.reference-document-sheet{display:block;width:8.5in!important;max-width:8.5in!important;min-height:11in;margin:0!important;padding:1rem!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;overflow:visible!important}' +
       'table{width:100%;border-collapse:collapse;break-inside:auto}tr,td,th{break-inside:avoid;page-break-inside:avoid}' +
       'img{max-width:100%;height:auto}' +
@@ -108,7 +108,7 @@ export function DocumentQrExport({
         style={{
           color: "#171717",
           background: "#fff",
-          fontFamily: "Georgia, serif",
+          fontFamily: '"Times New Roman", Times, serif',
           fontSize: "11px",\n          lineHeight: 1.4,
           padding: kind === "loa" ? "1rem clamp(1rem, 4vw, 2rem)" : "1rem",
           overflowWrap: "anywhere",
@@ -126,7 +126,7 @@ export function DocumentQrExport({
               ? {
                   marginLeft: "54%",
                   fontFamily: '"Times New Roman", Times, serif',
-                  fontSize: "11pt",
+                  fontSize: "11px",
                   lineHeight: 1.2,
                 }
               : {}),
