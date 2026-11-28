@@ -4,9 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
 import type { Journal } from "@/lib/journal-domain";
-import { getTeamMembers, setTeamMemberRole } from "@/lib/team-management.functions";
+import { getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
 import { Check, LoaderCircle, ShieldCheck, UserCog } from "lucide-react";
 
 const roleOptions = [
@@ -69,17 +68,15 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
     }
     setBusyKey(journal.id + role);
     setNotice("");
-    const result = role === "editor"
-      ? await supabase.from("journals").update({ manager_name: member.full_name }).eq("id", journal.id)
-      : await supabase.from("journals").update({ finance_name: member.full_name }).eq("id", journal.id);
-    const error = result.error;
-    if (error) {
-      setNotice("Penandatangan jurnal tidak dapat disimpan.");
-    } else {
+    try {
+      await setJournalSigner({ data: { journalId: journal.id, role, userId } });
       setNotice(`Penandatangan ${role === "editor" ? "LoA" : "invoice"} untuk ${journal.name} berhasil diperbarui.`);
       await queryClient.invalidateQueries({ queryKey: ["journal-workspace"] });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Penandatangan jurnal tidak dapat disimpan.");
+    } finally {
+      setBusyKey("");
     }
-    setBusyKey("");
   };
 
   if (isLoading) return <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Memuat daftar pengguna…</div>;
