@@ -1,3 +1,4 @@
+import { reviewDocumentDateSchema, withReviewDocumentDate } from "./review-document-date";
 import { activeReviewRubric, parseScoredReview, reviewRatings } from "./review-rubric";
 import { reviewPrompt } from "./review-prompt";
 import { createServerFn } from "@tanstack/react-start";
@@ -89,6 +90,7 @@ export const draftFromProvider = createServerFn({ method: "POST" })
       providerId: z.string().uuid(),
       reviewerRole: z.enum(["reviewer_1", "reviewer_2"]),
       reviewerName: z.string().trim(),
+      reviewDate: reviewDocumentDateSchema.optional(),
     }),
   )
   .handler(async ({ context, data }) => {
@@ -177,7 +179,7 @@ export const draftFromProvider = createServerFn({ method: "POST" })
       depth: data.depth,
       language: data.language,
       status: "Draft",
-      items: review.items,
+      items: data.reviewDate ? withReviewDocumentDate(review.items, data.reviewDate) : review.items,
       strengths: [],
       weaknesses: [],
       general_comments: review.feedback,

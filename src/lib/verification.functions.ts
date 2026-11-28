@@ -1,3 +1,4 @@
+import { reviewDocumentDate } from "./review-document-date";
 import { invoiceDocumentSetting } from "./invoice-document";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -72,7 +73,7 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
         if (token.kind === "invoice") return await invoiceSummary(token.id);
         const { data: review, error } = await supabaseAdmin
           .from("reviews")
-          .select("id,article_id,reviewer_name,reviewer_type,created_at,status")
+          .select("id,article_id,reviewer_name,reviewer_type,created_at,status,items")
           .eq("id", token.id)
           .maybeSingle();
         if (error) throw error;
@@ -94,7 +95,7 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
           journalName: "Journal",
           articleTitle: article?.title ?? "Article",
           authors: article ? getFirstAuthor(article.authors).name : null,
-          issueDate: review.created_at.slice(0, 10),
+          issueDate: reviewDocumentDate(review.items, review.created_at),
           signatoryName: review.reviewer_name,
           signatoryRole: reviewSignatureLabels[token.kind],
           status: review.status === "Revoked" ? "REVOKED" : "VERIFIED REVIEW REPORT",
@@ -161,7 +162,7 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
 
       const { data: reviewById, error: reviewIdError } = await supabaseAdmin
         .from("reviews")
-        .select("id, article_id, reviewer_name, created_at")
+        .select("id, article_id, reviewer_name, created_at, items")
         .not("status", "in", '("Draft","Draft sample","Pending Approval")')
         .eq("id", data.token)
         .maybeSingle();
@@ -171,7 +172,7 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
         (
           await supabaseAdmin
             .from("reviews")
-            .select("id, article_id, reviewer_name, created_at")
+            .select("id, article_id, reviewer_name, created_at, items")
             .not("status", "in", '("Draft","Draft sample","Pending Approval")')
             .eq("article_id", data.token)
             .limit(1)
@@ -191,7 +192,7 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
         journalName: "Journal",
         articleTitle: article?.title ?? "Article",
         authors: article ? getFirstAuthor(article.authors).name : "Author",
-        issueDate: review.created_at.slice(0, 10),
+        issueDate: reviewDocumentDate(review.items, review.created_at),
         signatoryName: review.reviewer_name,
         signatoryRole: "Peer reviewer",
         status: "VERIFIED REVIEW REPORT",

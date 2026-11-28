@@ -13,6 +13,7 @@ type DocumentQrExportProps = {
   loaToken?: string;
   signatureDate?: string;
   draft?: boolean;
+  exportDisabled?: boolean;
   children: ReactNode;
   afterSignature?: ReactNode;
 };
@@ -26,11 +27,13 @@ export function DocumentQrExport({
   loaToken,
   signatureDate,
   draft,
+  exportDisabled = false,
   children,
   afterSignature,
 }: DocumentQrExportProps) {
   const documentRef = useRef<HTMLElement>(null);
-  const [qr, setQr] = useState<{ url: string; image: string }>();
+  const [generatedQr, setQr] = useState<{ url: string; image: string }>();
+  const qr = draft ? undefined : generatedQr;
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -142,13 +145,18 @@ export function DocumentQrExport({
             </a>
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={!draft && !qr} onClick={downloadWord}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={exportDisabled || (!draft && !qr)}
+          onClick={downloadWord}
+        >
           <Download /> Unduh DOC
         </Button>
         <Button
           type="button"
           variant="outline"
-          disabled={!draft && !qr}
+          disabled={exportDisabled || (!draft && !qr)}
           onClick={() => window.print()}
         >
           Cetak / simpan PDF

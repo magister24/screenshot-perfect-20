@@ -1,10 +1,17 @@
+import { reviewDocumentDate } from "@/lib/review-document-date";
 import { InvoiceExportLetter, InvoiceIndexFooter } from "./InvoiceExportLetter";
 import { invoiceCanExportPaid, invoiceDocumentItems, invoiceDocumentSetting, invoiceItemsWithSignatory } from "@/lib/invoice-document";
 import { activePdfReference, DocumentReferencePreview, templatePdfReference } from "./DocumentReferencePreview";
 import { LoaExportLetter, loaUsesReferenceBrand } from "./LoaExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { DocumentQrExport } from "./DocumentQrExport";
-import { approveReviewForExport } from "@/lib/document-signing.functions";
+import { approveReviewForExport, saveReviewDocumentDetails } from "@/lib/document-signing.functions";
+import {
+  normalizeReviewRecommendation,
+  reviewRecommendationLabels,
+  reviewRecommendationValues,
+  type ReviewRecommendation,
+} from "@/lib/review-recommendation";
 import { invoiceSigner, reviewCanBeVerified, reviewSignatureLabels, reviewSignatureRole, type ReviewSignatureRole } from "@/lib/document-signature";
 import { activeReviewRubric, readReviewItems } from "@/lib/review-rubric";
 import { ReviewRatingTable } from "./ReviewRatingTable";
@@ -687,6 +694,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DisplayRow | null>(null);
   const [previewRow, setPreviewRow] = useState<DisplayRow | null>(null);
+  const [reviewPreviewError, setReviewPreviewError] = useState("");
+  const [reviewPreviewDate, setReviewPreviewDate] = useState("");
   const [articleDetail, setArticleDetail] = useState<DisplayRow | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reviewArticleId, setReviewArticleId] = useState(data.articles[0]?.id ?? "");
@@ -694,6 +703,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [reviewerName, setReviewerName] = useState(data.reviewers[0]?.name ?? "");
   const [apiKey, setApiKey] = useState("");
   const [providerId,setProviderId] = useState(data.aiProviders.find(p=>p.status==="Active")?.id ?? "");
+  const [reviewDate, setReviewDate] = useState("");
   const [reviewDepth, setReviewDepth] = useState("deep");
   const [reviewLanguage, setReviewLanguage] = useState("id");
   const navigate = useNavigate();
@@ -1117,6 +1127,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           language: reviewLanguage as "id" | "en",
           reviewerRole,
           reviewerName,
+          ...(reviewDate ? { reviewDate } : {}),
         },
       });
       await writeAudit(`Menyiapkan draf review untuk ${article.id}`);
@@ -1132,12 +1143,30 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
 
   const approveReview = async (id: string) => {
     setBusy(true);
+    setReviewPreviewError("");
     try {
-      await approveReviewForExport({ data: { id } });
+      const approved = await approveReviewForExport({ data: { id } });
+      setPreviewRow((row) => row && getRowId(row) === id ? { ...row, ...approved } : row);
       await refreshWorkspace();
       showNotice("success", "Review disahkan dan dapat diekspor dengan QR.");
     } catch (error) {
-      showNotice("error", error instanceof Error ? error.message : "Review tidak dapat disahkan.");
+      const message = error instanceof Error ? error.message : "Review tidak dapat disahkan.";
+      setReviewPreviewError(message);
+      showNotice("error", message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveReviewDetails = async (id: string, details: { recommendation?: ReviewRecommendation; reviewDate?: string }) => {
+    setBusy(true);
+    setReviewPreviewError("");
+    try {
+      const saved = await saveReviewDocumentDetails({ data: { id, ...details } });
+      setPreviewRow((row) => row && getRowId(row) === id ? { ...row, ...saved } : row);
+      await refreshWorkspace();
+    } catch (error) {
+      setReviewPreviewError(error instanceof Error ? error.message : "Perubahan dokumen tidak dapat disimpan.");
     } finally {
       setBusy(false);
     }
@@ -1367,7 +1396,13 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               setReviewerName={setReviewerName}
               reviewerRole={reviewerRole}
               setReviewerRole={setReviewerRole}
-              onPreview={setPreviewRow}
+              reviewDate={reviewDate}
+              setReviewDate={setReviewDate}
+              onPreview={(row) => {
+                setReviewPreviewError("");
+                setReviewPreviewDate(reviewDocumentDate(row["items"], row["created_at"]));
+                setPreviewRow(row);
+              }}
               onApprove={approveReview}
               depth={reviewDepth}
               setDepth={setReviewDepth}
@@ -1685,9 +1720,69 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           ) : activePage === "ai-review" ? (
             <DocumentReferencePreview key={getRowId(previewRow)} defaultView="document"
               reference={activePdfReference(data.templates, "review", reviewExportArticle?.journal_id ?? null)}>
+            {["Draft", "Pending Approval"].includes(valueAsText(previewRow["status"])) && (
+              <div className="no-print flex flex-wrap items-end gap-3 rounded-md border p-3">
+                <div className="min-w-52 flex-1">
+                  <Label htmlFor="review-recommendation" className="mb-1.5 block">Rekomendasi review</Label>
+                  <Select
+                    value={normalizeReviewRecommendation(previewRow["final_recommendation"]) ?? "none"}
+                    disabled={busy}
+                    onValueChange={(value) => {
+                      const recommendation = normalizeReviewRecommendation(value);
+                      if (recommendation && recommendation !== "revise")
+                        void saveReviewDetails(getRowId(previewRow), { recommendation });
+                    }}
+                  >
+                    <SelectTrigger id="review-recommendation"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none" disabled>Pilih rekomendasi</SelectItem>
+                      {normalizeReviewRecommendation(previewRow["final_recommendation"]) === "revise" &&
+                        <SelectItem value="revise" disabled>Revisi (tanpa tingkat)</SelectItem>}
+                      {reviewRecommendationValues.map((option) => (
+                        <SelectItem key={option} value={option}>{reviewRecommendationLabels[option]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="review-preview-date" className="mb-1.5 block">Tanggal review</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      id="review-preview-date"
+                      type="date"
+                      className="w-auto"
+                      disabled={busy}
+                      value={reviewPreviewDate}
+                      onChange={(event) => setReviewPreviewDate(
+                        event.target.value || reviewDocumentDate(previewRow["items"], previewRow["created_at"]),
+                      )}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || !reviewPreviewDate ||
+                        reviewPreviewDate === reviewDocumentDate(previewRow["items"], previewRow["created_at"])}
+                      onClick={() => void saveReviewDetails(getRowId(previewRow), { reviewDate: reviewPreviewDate })}
+                    >
+                      Simpan tanggal
+                    </Button>
+                  </div>
+                </div>
+                {typeof previewRow["reviewer_name"] === "string" && previewRow["reviewer_name"] && (
+                  <Button type="button" variant="outline" disabled={busy ||
+                    reviewPreviewDate !== reviewDocumentDate(previewRow["items"], previewRow["created_at"])}
+                    onClick={() => void approveReview(getRowId(previewRow))}>
+                    <QrCode /> Sahkan dan tampilkan QR
+                  </Button>
+                )}
+              </div>
+            )}
+            {reviewPreviewError && <p role="alert" className="no-print text-sm text-destructive">{reviewPreviewError}</p>}
             <DocumentQrExport
               key={getRowId(previewRow)}
               kind="review"
+              exportDisabled={busy || (["Draft", "Pending Approval"].includes(valueAsText(previewRow["status"])) &&
+                reviewPreviewDate !== reviewDocumentDate(previewRow["items"], previewRow["created_at"]))}
               id={getRowId(previewRow)}
               filename={getRowId(previewRow)}
               signingRole={reviewSignatureLabels[reviewSignatureRole(previewRow["reviewer_type"])]}
@@ -1696,7 +1791,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             >
               <PeerReviewExportForm
                 title={reviewExportArticle?.title || valueAsText(previewRow["article_id"])}
-                date={typeof previewRow["created_at"] === "string" ? previewRow["created_at"].slice(0, 10) : "—"}
+                date={reviewDocumentDate(previewRow["items"], previewRow["created_at"]) || "—"}
                 eIssn={reviewExportJournal?.e_issn ?? ""}
                 items={previewRow["items"]}
                 comments={typeof previewRow["general_comments"] === "string" ? previewRow["general_comments"] : ""}
@@ -1943,6 +2038,8 @@ function ReviewWorkspace({
   setReviewerName,
   reviewerRole,
   setReviewerRole,
+  reviewDate,
+  setReviewDate,
   onPreview,
   onApprove,
   depth,
@@ -1960,6 +2057,8 @@ function ReviewWorkspace({
   setReviewerName: (value: string) => void;
   reviewerRole: ReviewSignatureRole;
   setReviewerRole: (role: ReviewSignatureRole) => void;
+  reviewDate: string;
+  setReviewDate: (date: string) => void;
   onPreview: (row: DisplayRow) => void;
   onApprove: (id: string) => Promise<void>;
   depth: string;
@@ -2005,6 +2104,10 @@ function ReviewWorkspace({
               </Select>
             </div>
             <div><Label htmlFor="reviewer-name" className="mb-1.5 block text-xs">Reviewer</Label><Select value={reviewerName || "none"} onValueChange={(value) => setReviewerName(value === "none" ? "" : value)}><SelectTrigger id="reviewer-name"><SelectValue placeholder="Pilih reviewer" /></SelectTrigger><SelectContent>{data.reviewers.length === 0 ? <SelectItem value="none">Reviewer belum terdaftar</SelectItem> : data.reviewers.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.name}>{reviewer.name}</SelectItem>)}</SelectContent></Select></div>
+            <div>
+              <Label htmlFor="review-date" className="mb-1.5 block text-xs">Tanggal review (opsional)</Label>
+              <Input id="review-date" type="date" value={reviewDate} onChange={(event) => setReviewDate(event.target.value)} />
+            </div>
             <div><Label htmlFor="review-depth" className="mb-1.5 block text-xs">Kedalaman</Label><Select value={depth} onValueChange={setDepth}><SelectTrigger id="review-depth"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">Ringkas</SelectItem><SelectItem value="moderate">Sedang</SelectItem><SelectItem value="deep">Mendalam</SelectItem></SelectContent></Select></div>
             <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
             {!data.aiProviders.some(p=>p.status==="Active") && <p className="text-sm text-muted-foreground">Aktifkan penyedia di Pengaturan AI untuk memulai.</p>}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reviewAssessments } from "./review-document-date";
 import { referenceReviewQuestions } from "./reference-review-form";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -48,7 +49,7 @@ const aiResponse = z.object({
 });
 
 export function readReviewItems(input: unknown) {
-  return reviewItems.safeParse(input).data ?? [];
+  return reviewItems.safeParse(reviewAssessments(input)).data ?? [];
 }
 
 export function parseScoredReview(content: string, questions: readonly string[]) {

@@ -2,6 +2,7 @@ import { render, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { PeerReviewExportForm } from "@/components/PeerReviewExportForm";
 import { draftFromProvider } from "@/lib/ai-provider.functions";
+import { reviewDocumentDate } from "@/lib/review-document-date";
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
@@ -42,6 +43,7 @@ const request = {
     language: "id",
     reviewerRole: "reviewer_2",
     reviewerName: "Reviewer Uji",
+    reviewDate: "2026-11-24",
   },
 } as const;
 
@@ -119,16 +121,18 @@ it("mengirim pertanyaan template aktif dan menyimpan hasil yang tampil pada eksp
     status: "Draft",
     article_id: "ART-01",
   });
-  const { getAllByRole } = render(
+  const { getAllByRole, getByText } = render(
     <PeerReviewExportForm
       title="Judul uji"
-      date="2026-11-28"
+      date={reviewDocumentDate(saved.items, "2026-11-28T12:00:00Z")}
       eIssn=""
       items={saved.items}
       comments={saved.general_comments}
       recommendation={saved.final_recommendation}
     />,
   );
+  expect(getByText(/2026-11-24/)).toBeInTheDocument();
+  expect(saved.items.reviewDate).toBe("2026-11-24");
   const rows = getAllByRole("row");
   expect(within(rows[3]!).getByText("Tujuan dinyatakan dengan jelas.")).toBeInTheDocument();
   expect(within(rows[3]!).getAllByText("√")).toHaveLength(1);

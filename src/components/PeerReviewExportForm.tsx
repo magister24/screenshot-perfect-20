@@ -1,5 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import { readReviewItems } from "@/lib/review-rubric";
+import {
+  normalizeReviewRecommendation,
+  reviewRecommendationLabels,
+} from "@/lib/review-recommendation";
 import { ReviewRatingTable } from "./ReviewRatingTable";
 
 const band: CSSProperties = {
@@ -56,7 +60,9 @@ export function PeerReviewExportForm({
   revisionTime?: string;
 }) {
   const rows = questions ? questions.map((question) => ({ question })) : readReviewItems(items);
-  const chosen = recommendation.trim().toLowerCase();
+  const chosen = normalizeReviewRecommendation(recommendation);
+  const revision = chosen === "minor" || chosen === "major" ? chosen : undefined;
+  const checked = revision ? "revise" : chosen;
   return (
     <div
       style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11pt", lineHeight: 1.3 }}
@@ -102,14 +108,17 @@ export function PeerReviewExportForm({
       <ol style={{ listStyle: "none", paddingLeft: 0 }}>
         {recommendations.map(([value, label, en], index) => (
           <li key={value} style={{ margin: "0.15rem 0" }}>
-            <span
-              aria-label={
-                chosen === value || chosen === label.toLowerCase() ? "Dipilih" : "Belum dipilih"
-              }
-            >
-              {chosen === value || chosen === label.toLowerCase() ? "( √ )" : "(.........)"}
+            <span aria-label={checked === value ? "Dipilih" : "Belum dipilih"}>
+              {checked === value ? "( √ )" : "(.........)"}
             </span>{" "}
             {index + 1}. <Bilingual en={en}>{label}</Bilingual>
+            {value === "revise" && revision && (
+              <div style={{ paddingLeft: "1.25rem", fontWeight: 700 }}>
+                <Bilingual en={revision === "major" ? "Major Revision" : "Minor Revision"}>
+                  {reviewRecommendationLabels[revision]}
+                </Bilingual>
+              </div>
+            )}
           </li>
         ))}
       </ol>
