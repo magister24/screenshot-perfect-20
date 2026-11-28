@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const roleSchema = z.enum(["admin", "editor", "reviewer", "finance", "author"]);
+const roleSchema = z.enum(["admin", "editor", "reviewer", "finance", "auditor"]);
 
 async function requireAdmin(context: { supabase: any; userId: string }) {
   const { data, error } = await context.supabase
@@ -94,7 +94,7 @@ export const setTeamMemberRole = createServerFn({ method: "POST" })
 
 
 
-const personnelRoleSchema = z.enum(["reviewer", "editor", "finance", "author"]);
+const personnelRoleSchema = z.enum(["reviewer", "editor", "finance", "auditor"]);
 const personnelSchema = z.object({
   id: z.string().uuid(),
   fullName: z.string().trim().min(2).max(160),
