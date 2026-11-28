@@ -26,6 +26,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     queryFn: () => getTeamMembers(),
   });
   const [busyKey, setBusyKey] = useState("");
+  const [activeRoleTab, setActiveRoleTab] = useState<Role | "all">("all");
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -137,6 +138,17 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   }
 
   const eligible = (role: Role) => members.filter((member) => member.roles.includes(role));
+  const roleTabs: { value: Role | "all"; label: string }[] = [
+    { value: "all", label: "Semua Peran" },
+    { value: "reviewer", label: "Reviewer" },
+    { value: "finance", label: "Keuangan" },
+    { value: "editor", label: "Journal Manager" },
+    { value: "author", label: "Penulis" },
+    { value: "admin", label: "Administrator" },
+  ];
+  const filteredMembers = activeRoleTab === "all"
+    ? members
+    : members.filter((member) => member.roles.includes(activeRoleTab));
 
   return (
     <div className="space-y-6">
@@ -150,7 +162,26 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
         </CardHeader>
         <CardContent className="space-y-4">
           {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
-          {members.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun terdaftar.</p> : members.map((member) => (
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Filter peran pengguna">
+            {roleTabs.map((tab) => {
+              const count = tab.value === "all" ? members.length : members.filter((member) => member.roles.includes(tab.value)).length;
+              const active = activeRoleTab === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveRoleTab(tab.value)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                >
+                  {tab.label}
+                  <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {members.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun terdaftar.</p> : filteredMembers.length === 0 ? <div className="rounded-lg border border-dashed px-4 py-8 text-center"><p className="font-medium">Belum ada pengguna dengan peran ini</p><p className="mt-1 text-sm text-muted-foreground">Tambahkan peran melalui daftar pengguna atau pilih tab lainnya.</p></div> : filteredMembers.map((member) => (
             <div key={member.user_id} className="rounded-lg border p-4">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                 <div className="min-w-0">
