@@ -229,6 +229,25 @@
   background-color: var(--color-primary);
 }
 
+.journal-export-document {
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  font-family: "Times New Roman", Times, serif;
+}
+
+.journal-export-document * {
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+}
+
+@media print {
+  .journal-export-document,
+  .journal-export-document * {
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
