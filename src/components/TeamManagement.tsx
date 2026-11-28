@@ -30,6 +30,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<(typeof members)[number] | null>(null);
   const [personnelName, setPersonnelName] = useState("");
   const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const { data: personnel = [], isLoading: personnelLoading } = useQuery({
@@ -228,20 +229,11 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                         </div>
                       </td>
                       <td className="px-4 py-3"><Badge variant="secondary">Aktif</Badge></td>
-                      <td className="px-4 py-3">
-                        <div className="flex min-w-[230px] flex-wrap justify-end gap-1.5">
-                          {roleOptions.map((role) => {
-                            const active = member.roles.includes(role.value);
-                            const key = member.user_id + role.value;
-                            return (
-                              <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
-                                disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
-                                {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
-                                {active ? "Hapus " : "Tambah "}{role.label}
-                              </Button>
-                            );
-                          })}
-                        </div>
+                      <td className="px-4 py-3 text-right">
+                        <Button type="button" size="sm" variant="outline" disabled={busyKey !== ""}
+                          onClick={() => setSelectedMember(member)}>
+                          <UserCog className="mr-2 size-4" />Kelola Peran
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -334,6 +326,45 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
             <Button disabled={personnelName.trim().length < 2 || busyKey !== ""} onClick={() => void savePersonnel()}>
               {busyKey === "personnel-save" ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}Simpan personel
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={selectedMember !== null} onOpenChange={(open) => { if (!open) setSelectedMember(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Kelola peran akun</DialogTitle>
+            <DialogDescription>
+              {selectedMember?.full_name || selectedMember?.email || "Pengguna"} · Pilih peran yang aktif untuk akun ini.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            {roleOptions.map((role) => {
+              const active = selectedMember?.roles.includes(role.value) ?? false;
+              const key = (selectedMember?.user_id ?? "") + role.value;
+              return (
+                <label key={role.value} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 accent-primary"
+                    checked={active}
+                    disabled={!selectedMember || busyKey !== ""}
+                    onChange={(event) => {
+                      if (selectedMember) void changeRole(selectedMember.user_id, role.value, event.target.checked);
+                    }}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{role.label}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{role.detail}</span>
+                  </span>
+                  {busyKey === key && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
+                  {active && busyKey !== key && <Badge variant="secondary">Aktif</Badge>}
+                </label>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedMember(null)}>Tutup</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
