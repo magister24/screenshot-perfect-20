@@ -1224,7 +1224,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <PromptWorkspace language={reviewLanguage} depth={reviewDepth} />
           ) : (
             <section>
-              <div className="mb-5 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className={`mb-5 flex flex-col gap-4 pb-5 sm:flex-row sm:items-end sm:justify-between ${activePage === "ai-settings" ? "" : "border-b"}`}>
                 <div className="max-w-2xl">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">Legal Advice JM</p>
                   <h2 className="text-2xl font-bold">{pageMeta.title}</h2>
