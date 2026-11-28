@@ -1104,7 +1104,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         ><span className="sr-only">Tutup menu</span></Button>
       )}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:translate-x-0",
+        "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border editorial-cover text-sidebar-foreground transition-transform duration-200 lg:translate-x-0",
         mobileNavOpen ? "translate-x-0" : "-translate-x-full",
       )}>
         <div className="flex h-20 items-center gap-3 border-b border-sidebar-border px-5">
@@ -1154,7 +1154,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <span className="size-2 rounded-full bg-success" />
             <span>Workspace terlindungi</span>
           </div>
-          <p className="mt-2 text-[10px] text-sidebar-foreground/50">Akses data memerlukan akun yang terverifikasi.</p>
+          <p className="mt-2 text-[10px] text-sidebar-foreground/80">Akses data memerlukan akun yang terverifikasi.</p>
         </div>
       </aside>
 
@@ -1556,15 +1556,15 @@ function Dashboard({
 
   return (
     <div className="space-y-7">
-      <section className="relative overflow-hidden rounded-md bg-primary px-6 py-7 text-primary-foreground md:flex md:items-end md:justify-between md:px-8 md:py-9">
+      <section className="relative overflow-hidden rounded-md editorial-cover px-6 py-7 text-white md:flex md:items-end md:justify-between md:px-8 md:py-9">
         <div className="max-w-2xl">
-          <div className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-primary-foreground/75"><ShieldCheck className="size-4" /> RUANG KERJA EDITORIAL</div>
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-white/85"><ShieldCheck className="size-4" /> RUANG KERJA EDITORIAL</div>
           <h2 className="text-2xl font-bold md:text-3xl">{settings.appName}</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-primary-foreground/80">{settings.appSubtitle}</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-white/90">{settings.appSubtitle}</p>
         </div>
         <div className="mt-5 flex flex-wrap gap-2 md:mt-0">
           <Button variant="secondary" onClick={onCreate}><Plus /> Artikel baru</Button>
-          <Button variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => onNavigate("ai-review")}><Cpu /> Review</Button>
+          <Button variant="outline" className="border-white/50 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={() => onNavigate("ai-review")}><Cpu /> Review</Button>
         </div>
       </section>
 

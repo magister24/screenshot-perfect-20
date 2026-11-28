@@ -56,7 +56,7 @@ function SignInPage() {
   return (
     <main className="min-h-screen bg-background">
       <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
-        <section className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-10 xl:px-16">
+        <section className="relative hidden overflow-hidden editorial-cover text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-10 xl:px-16">
           <div className="flex items-center gap-3">
             <div className="flex size-11 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground"><BookOpen className="size-5" /></div>
             <div><p className="text-sm font-bold">Legal Advice JM</p><p className="text-xs text-sidebar-foreground/65">JurnalDesk AI</p></div>
@@ -66,13 +66,13 @@ function SignInPage() {
             <h1 className="max-w-lg text-4xl font-bold leading-tight">Kelola jurnal ilmiah dengan alur yang tertata.</h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-sidebar-foreground/70">Naskah, review sejawat, surat penerimaan, dan pembayaran APC tersusun dalam satu ruang kerja.</p>
           </div>
-          <p className="text-xs text-sidebar-foreground/50">Akses ruang kerja hanya untuk akun yang diundang.</p>
+          <p className="text-xs text-sidebar-foreground/80">Akses ruang kerja hanya untuk akun yang diundang.</p>
         </section>
 
         <section className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
           <div className="w-full max-w-[420px]">
             <div className="mb-8 flex items-center gap-3 lg:hidden">
-              <div className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground"><BookOpen className="size-5" /></div>
+              <div className="flex size-10 items-center justify-center rounded-md editorial-cover text-white"><BookOpen className="size-5" /></div>
               <div><p className="text-sm font-bold">Legal Advice JM</p><p className="text-xs text-muted-foreground">JurnalDesk AI</p></div>
             </div>
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">EDITORIAL WORKSPACE</p>
