@@ -77,7 +77,7 @@ export function LoaExportLetter({
         paddingTop: "2.5rem",
       }}
     >
-      <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
+      <style>{`.journal-export-document, .journal-export-document * { font-family: "Times New Roman", Times, serif !important; font-size: 11px !important; line-height: 1.4 !important; }`}</style>
       <div style={{ position: "relative" }}>
         <header style={{ textAlign: "center", marginBottom: "1.65rem" }}>
           <h3 style={{ fontSize: "11pt", fontWeight: 700, marginBottom: "0.35rem" }}>{heading}</h3>
