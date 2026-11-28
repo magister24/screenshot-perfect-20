@@ -1,3 +1,5 @@
+import { InvoiceExportLetter, InvoiceIndexFooter } from "./InvoiceExportLetter";
+import { invoiceCanExportPaid, invoiceDocumentItems, invoiceDocumentSetting, invoiceItemsWithSignatory } from "@/lib/invoice-document";
 import { activePdfReference, DocumentReferencePreview, templatePdfReference } from "./DocumentReferencePreview";
 import { LoaExportLetter, loaUsesReferenceBrand } from "./LoaExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
@@ -491,6 +493,11 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "p_issn", label: "P-ISSN" },
         { key: "default_apc", label: "APC bawaan (IDR)", kind: "number", required: true },
         { key: "manager_name", label: "Nama pengelola jurnal" },
+        { key: "address", label: "Alamat kop jurnal", kind: "textarea" },
+        { key: "website", label: "Situs jurnal" },
+        { key: "phone", label: "Telepon / WhatsApp redaksi" },
+        { key: "finance_name", label: "Nama penanggung jawab keuangan" },
+        { key: "bank_info", label: "Rekening pembayaran jurnal", kind: "textarea", placeholder: "Nama bank, pemilik rekening, dan nomor rekening" },
       ];
     case "reviewers":
       return [
@@ -523,6 +530,10 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "invoice_number", label: "Nomor invoice", placeholder: "Kosongkan untuk nomor otomatis" },
         { key: "invoice_signer", label: "Penandatangan Invoice", placeholder: "Kosongkan untuk memakai tim keuangan jurnal" },
         { key: "total_amount", label: "Nominal APC (IDR)", kind: "number", required: true },
+        { key: "invoice_city", label: "Kota penerbitan invoice" },
+        { key: "invoice_signer_role", label: "Jabatan penandatangan", placeholder: "Contoh: Editor in Chief" },
+        { key: "bank_info", label: "Rekening pembayaran invoice", kind: "textarea", placeholder: "Kosongkan untuk menggunakan rekening jurnal" },
+        { key: "invoice_indexes", label: "Pengindeks jurnal (opsional)", placeholder: "Pisahkan nama dengan koma" },
       ];
     case "payments":
       return [
@@ -589,6 +600,8 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     values["article_id"] ||= data.articles[0]?.id ?? "none";
     values["total_amount"] ||= String(data.journals[0]?.default_apc ?? 1500000);
     values["invoice_signer"] = invoiceSigner(row?.["items"]) ?? "";
+    for (const key of ["invoice_city", "invoice_signer_role", "invoice_indexes"] as const)
+      values[key] = invoiceDocumentSetting(row?.["items"], key);
   }
   if (page === "payments") {
     values["invoice_id"] ||= data.invoices[0]?.id ?? "none";
@@ -834,6 +847,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           p_issn: value("p_issn") || null,
           default_apc: Number(value("default_apc") || 0),
           manager_name: value("manager_name") || null,
+          address: value("address") || null,
+          website: value("website") || null,
+          phone: value("phone") || null,
+          finance_name: value("finance_name") || null,
+          bank_info: value("bank_info") || null,
         };
         if (editingRow) {
           const { error } = await supabase.from("journals").update(payload).eq("id", rowId);
@@ -935,6 +953,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         if (result.error) throw new Error("Surat LoA tidak dapat disimpan.");
       } else if (activePage === "invoices") {
         const article = data.articles.find((item) => item.id === value("article_id"));
+        const journal = data.journals.find((item) => item.id === article?.journal_id) ?? data.journals[0];
         const amount = Number(value("total_amount"));
         if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nominal APC harus lebih dari nol.");
         const id = rowId || idFor("INV");
@@ -943,27 +962,35 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         const dueDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
         const paidAmount = editingRow && typeof editingRow["paid_amount"] === "number" ? editingRow["paid_amount"] : 0;
         const remainingAmount = Math.max(0, amount - paidAmount);
+        const previousTax = typeof editingRow?.["tax"] === "number" ? editingRow["tax"] : 0;
+        const previousDiscount = typeof editingRow?.["discount"] === "number" ? editingRow["discount"] : 0;
+        const subtotal = editingRow?.["total_amount"] === amount && typeof editingRow["subtotal"] === "number"
+          ? editingRow["subtotal"] : amount - previousTax + previousDiscount;
+        if (subtotal < 0) throw new Error("Nominal tagihan tidak dapat lebih kecil dari pajak setelah potongan.");
         const payload = {
           article_id: article?.id ?? null,
           invoice_number: value("invoice_number") || `INV/${currentYear}/${seq}`,
           bill_to: article ? getCorrespondingAuthor(article.authors).name : "",
           email: article ? getCorrespondingAuthor(article.authors).email : null,
           title: article?.title ?? "",
-          journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
-          issue_date: new Date().toISOString().slice(0, 10),
+          journal_name: journal?.name ?? "Journal",
+          issue_date: typeof editingRow?.["issue_date"] === "string" ? editingRow["issue_date"] : new Date().toISOString().slice(0, 10),
           due_date: typeof editingRow?.["due_date"] === "string" ? editingRow["due_date"] : dueDate,
           currency: "IDR",
-          items: [{
-            description: "Article Processing Charge (APC)", amount, qty: 1,
-            invoice_signer: value("invoice_signer") ||
-              data.journals.find((journal) => journal.id === article?.journal_id)?.finance_name ||
-              data.journals[0]?.finance_name || "Tim keuangan",
-          }],
-          subtotal: amount,
+          bank_info: value("bank_info") || journal?.bank_info || null,
+          items: invoiceItemsWithSignatory(editingRow?.["items"], subtotal,
+            editingRow?.["total_amount"] === amount ? subtotal : undefined, {
+            invoice_signer: value("invoice_signer") || journal?.finance_name || "Tim keuangan",
+            invoice_city: value("invoice_city"),
+            invoice_signer_role: value("invoice_signer_role"),
+            invoice_indexes: value("invoice_indexes"),
+          }),
+          subtotal,
           total_amount: amount,
           paid_amount: paidAmount,
           remaining_amount: remainingAmount,
-          status: remainingAmount === 0 ? "Paid" : paidAmount > 0 ? "Partially Paid" : "Unpaid",
+          status: editingRow?.["status"] === "Cancelled" ? "Cancelled" :
+            remainingAmount === 0 ? "Paid" : paidAmount > 0 ? "Partially Paid" : "Unpaid",
         };
         const result = editingRow
           ? await supabase.from("invoices").update(payload).eq("id", id)
@@ -1640,7 +1667,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       </Dialog>
 
       <Dialog open={Boolean(previewRow)} onOpenChange={(open) => { if (!open) setPreviewRow(null); }}>
-        <DialogContent className={`document-preview-dialog max-h-[92vh] overflow-y-auto ${activePage === "templates" || activePage === "ai-review" || activePage === "loa" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}>
+        <DialogContent className="document-preview-dialog max-h-[92vh] overflow-y-auto sm:max-w-5xl">
           <DialogHeader className="no-print">
             <DialogTitle>{activePage === "templates" ? "Pratinjau template" : activePage === "loa" ? "Pratinjau Letter of Acceptance" : activePage === "ai-review" ? "Pratinjau laporan review" : "Pratinjau invoice APC"}</DialogTitle>
             <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : activePage === "ai-review" ? "id" : "invoice_number"])}</DialogDescription>
@@ -1688,7 +1715,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               reference={activePdfReference(data.templates, "loa", loaExportArticle?.journal_id ?? null)}>
               <LoaDocumentPreview row={previewRow} article={loaExportArticle} />
             </DocumentReferencePreview>
-          ) : <DocumentPreview key={getRowId(previewRow)} row={previewRow} />)}
+          ) : <InvoiceDocumentPreview key={getRowId(previewRow)} row={previewRow} data={data} />)}
 
         </DialogContent>
       </Dialog>
@@ -2111,33 +2138,80 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
   );
 }
 
-function DocumentPreview({ row }: { row: DisplayRow }) {
+function InvoiceDocumentPreview({ row, data }: { row: DisplayRow; data: JournalWorkspaceData }) {
+  const canExportPaid = invoiceCanExportPaid(row["status"], row["remaining_amount"]);
+  const [variant, setVariant] = useState<"bill" | "paid">(() => canExportPaid ? "paid" : "bill");
+  const paidDocument = variant === "paid" && canExportPaid;
+  const article = data.articles.find((item) => item.id === row["article_id"]);
+  const journal = data.journals.find((item) => item.id === article?.journal_id) ??
+    data.journals.find((item) => item.name === row["journal_name"]);
+  const journalName = typeof row["journal_name"] === "string" && row["journal_name"] ? row["journal_name"] : journal?.name ?? "Jurnal";
+  const contact = article ? getCorrespondingAuthor(article.authors) : undefined;
+  const total = typeof row["total_amount"] === "number" ? row["total_amount"] : null;
+  const formatDate = (value: unknown) => {
+    if (typeof value !== "string" || !value) return "";
+    const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+    return Number.isFinite(date.getTime())
+      ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date)
+      : "";
+  };
+  const edition = [
+    article?.volume || journal?.volume ? "Volume " + (article?.volume || journal?.volume) : "",
+    article?.issue || journal?.issue ? "Nomor " + (article?.issue || journal?.issue) : "",
+    journal?.month, article?.year || journal?.year,
+  ].filter(Boolean).join(" ");
+  const items = row["items"];
+  const city = invoiceDocumentSetting(items, "invoice_city");
+  const indexes = [...new Set(invoiceDocumentSetting(items, "invoice_indexes").split(",").map((entry) => entry.trim()).filter(Boolean))];
+  const payment = paidDocument ? data.payments
+    .filter((entry) => entry.invoice_id === getRowId(row) && entry.status === "Verified")
+    .sort((first, second) => second.date.localeCompare(first.date) || second.created_at.localeCompare(first.created_at))[0] : undefined;
   return (
+    <>
+      <div className="no-print flex flex-wrap gap-2" role="group" aria-label="Jenis invoice">
+        <Button type="button" size="sm" variant={paidDocument ? "outline" : "default"}
+          aria-pressed={!paidDocument} onClick={() => setVariant("bill")}>Invoice Tagihan</Button>
+        <Button type="button" size="sm" variant={paidDocument ? "default" : "outline"}
+          aria-pressed={paidDocument} disabled={!canExportPaid} onClick={() => setVariant("paid")}>Invoice Lunas</Button>
+      </div>
+      {!canExportPaid && <p className="no-print text-sm text-muted-foreground">Invoice Lunas tersedia setelah tagihan dibayar penuh.</p>}
     <DocumentQrExport
       kind="invoice"
       id={getRowId(row)}
-      filename={valueAsText(row["invoice_number"])}
-      signer={invoiceSigner(row["items"]) ?? "Tim keuangan"}
-      signingRole="Penandatangan Invoice"
+      filename={`${valueAsText(row["invoice_number"])}-${paidDocument ? "lunas" : "tagihan"}`}
+      signer={invoiceSigner(items) ?? "Tim keuangan"}
+      signingRole={invoiceDocumentSetting(items, "invoice_signer_role") || "Penandatangan Invoice"}
+      afterSignature={<InvoiceIndexFooter journal={journalName} indexes={indexes} />}
     >
-      <div className="space-y-5">
-        <div className="border-b-2 pb-4 text-center">
-          <p className="font-serif text-base font-bold uppercase">{valueAsText(row["journal_name"])}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Legal Advice JM · JurnalDesk AI</p>
-        </div>
-        <div className="text-center">
-          <h3 className="font-serif text-lg font-bold">INVOICE ARTICLE PROCESSING CHARGE</h3>
-          <p className="mt-1 font-mono text-sm font-semibold text-primary">{valueAsText(row["invoice_number"])}</p>
-        </div>
-        <div className="grid gap-4 border-y py-4 text-sm sm:grid-cols-2">
-          <DetailValue label="Ditagihkan kepada" value={valueAsText(row["bill_to"])} />
-          <DetailValue label="Tanggal" value={valueAsText(row["issue_date"])} />
-          <div className="sm:col-span-2"><DetailValue label="Judul artikel" value={valueAsText(row["title"])} /></div>
-          <DetailValue label="Total APC" value={formatIdr(typeof row["total_amount"] === "number" ? row["total_amount"] : Number(row["total_amount"] ?? 0))} />
-          <DetailValue label="Status" value={valueAsText(row["status"])} />
-        </div>
-        <p className="text-xs leading-5 text-muted-foreground">Rincian pembayaran dan status invoice mengikuti data yang tercatat pada workspace.</p>
-      </div>
+      <InvoiceExportLetter
+        journal={journalName}
+        publisher={journal?.publisher ?? undefined}
+        address={journal?.address ?? undefined}
+        email={journal?.email ?? undefined}
+        website={journal?.website || journal?.ojs_url || undefined}
+        phone={journal?.phone ?? undefined}
+        number={valueAsText(row["invoice_number"])}
+        date={[city, formatDate(row["issue_date"])].filter(Boolean).join(", ")}
+        recipient={typeof row["bill_to"] === "string" ? row["bill_to"] : ""}
+        affiliation={contact?.affiliation}
+        title={valueAsText(row["title"])}
+        edition={edition}
+        items={invoiceDocumentItems(items, typeof row["subtotal"] === "number" && row["subtotal"] > 0 ? row["subtotal"] : total)}
+        total={total}
+        subtotal={typeof row["subtotal"] === "number" ? row["subtotal"] : undefined}
+        tax={typeof row["tax"] === "number" ? row["tax"] : undefined}
+        discount={typeof row["discount"] === "number" ? row["discount"] : undefined}
+        currency={typeof row["currency"] === "string" ? row["currency"] : "IDR"}
+        bankInfo={typeof row["bank_info"] === "string" && row["bank_info"].trim() ? row["bank_info"] : journal?.bank_info ?? undefined}
+        dueDate={formatDate(row["due_date"])}
+        cancelled={row["status"] === "Cancelled"}
+        variant={paidDocument ? "paid" : "bill"}
+        paidDate={formatDate(payment?.date)}
+        paymentReference={payment?.ref_number ?? undefined}
+        paid={typeof row["paid_amount"] === "number" ? row["paid_amount"] : undefined}
+        remaining={typeof row["remaining_amount"] === "number" ? row["remaining_amount"] : undefined}
+      />
     </DocumentQrExport>
+    </>
   );
 }

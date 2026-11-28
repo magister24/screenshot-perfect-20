@@ -14,6 +14,7 @@ type DocumentQrExportProps = {
   signatureDate?: string;
   draft?: boolean;
   children: ReactNode;
+  afterSignature?: ReactNode;
 };
 
 export function DocumentQrExport({
@@ -26,6 +27,7 @@ export function DocumentQrExport({
   signatureDate,
   draft,
   children,
+  afterSignature,
 }: DocumentQrExportProps) {
   const documentRef = useRef<HTMLElement>(null);
   const [qr, setQr] = useState<{ url: string; image: string }>();
@@ -73,7 +75,7 @@ export function DocumentQrExport({
     <>
       <article
         ref={documentRef}
-        className={`print-document ${kind === "invoice" ? "" : "reference-document-sheet"}`}
+        className="print-document reference-document-sheet"
         style={{
           color: "#171717",
           background: "#fff",
@@ -125,6 +127,7 @@ export function DocumentQrExport({
           <p>{signer}</p>
           {draft && <p>DRAF · Belum disahkan</p>}
         </footer>
+        {afterSignature}
       </article>
       {!draft && !qr && (
         <p className="no-print text-sm" role={error ? "alert" : "status"}>

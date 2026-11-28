@@ -1,8 +1,8 @@
+import { InvoiceExportLetter } from "./InvoiceExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { LoaExportLetter } from "./LoaExportLetter";
-import { useRef, type CSSProperties } from "react";
-import { formatIdr } from "@/lib/journal-domain";
-import { invoiceSubtotal, invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
+import { useRef } from "react";
+import { invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
 import { Button } from "@/components/ui/button";
 
 const layouts = {
@@ -112,7 +112,7 @@ export function ManualTemplateDocument({
           fields.find((field) => field.key === key)?.placeholder;
   };
   const details = [fields[2]!, fields[3]!, ...fields.slice(4, 4 + layout.fields.length)];
-  const isReferenceFormat = type === "review" || type === "loa";
+  const isReferenceFormat = type === "review" || type === "loa" || type === "invoice";
   const entered = (key: string) => (typeof values[key] === "string" ? values[key].trim() : "");
 
   function downloadWord() {
@@ -168,6 +168,27 @@ export function ManualTemplateDocument({
             {...(entered("body") ? { statement: entered("body") } : {})}
             questions={questions}
           />
+        ) : type === "invoice" ? (
+          <InvoiceExportLetter
+            journal={value("journal") ?? ""}
+            number={value("number") ?? ""}
+            date={value("date") ?? ""}
+            title={value("detail1") ?? ""}
+            recipient={value("detail0") ?? ""}
+            items={invoiceItems.map((item) => ({
+              description: item.description,
+              quantity: Number(item.quantity) || 1,
+              unitPrice: item.unitPrice === "" ? null : Number(item.unitPrice),
+            }))}
+            total={
+              invoiceItems.some((item) => item.unitPrice !== "") ? invoiceTotal(invoiceItems) : null
+            }
+            heading={value("heading") ?? "INVOICE TAGIHAN"}
+            instructions={entered("body") || layout.body}
+            legacyTotal={
+              invoiceItems.every((item) => item.unitPrice === "") ? entered("detail2") : ""
+            }
+          />
         ) : (
           <>
             <header
@@ -184,17 +205,6 @@ export function ManualTemplateDocument({
                 </div>
               ))}
             </dl>
-            {type === "invoice" && (
-              <InvoiceTemplateTable
-                items={invoiceItems}
-                legacyTotal={
-                  invoiceItems.every((item) => item.unitPrice === "") &&
-                  typeof values["detail2"] === "string"
-                    ? values["detail2"]
-                    : ""
-                }
-              />
-            )}
             <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
             <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
           </>
@@ -219,78 +229,5 @@ export function ManualTemplateDocument({
         </div>
       )}
     </>
-  );
-}
-
-const invoiceCell: CSSProperties = {
-  border: "1px solid #777",
-  padding: "0.4rem",
-  verticalAlign: "top",
-};
-const invoiceNumberCell: CSSProperties = { ...invoiceCell, textAlign: "right" };
-
-function InvoiceTemplateTable({
-  items,
-  legacyTotal,
-}: {
-  items: ReturnType<typeof readManualTemplateItems>["invoiceItems"];
-  legacyTotal: string;
-}) {
-  return (
-    <table
-      aria-label="Rincian biaya invoice"
-      style={{
-        width: "100%",
-        borderCollapse: "collapse",
-        marginBottom: "1.5rem",
-        fontSize: "0.9em",
-      }}
-    >
-      <thead style={{ backgroundColor: "#f1f1f1" }}>
-        <tr>
-          <th scope="col" style={invoiceCell}>
-            No.
-          </th>
-          <th scope="col" style={{ ...invoiceCell, textAlign: "left" }}>
-            Uraian
-          </th>
-          <th scope="col" style={invoiceNumberCell}>
-            Jumlah
-          </th>
-          <th scope="col" style={invoiceNumberCell}>
-            Harga satuan
-          </th>
-          <th scope="col" style={invoiceNumberCell}>
-            Subtotal
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((item, index) => (
-          <tr key={index} style={{ breakInside: "avoid" }}>
-            <td style={invoiceCell}>{index + 1}</td>
-            <td style={invoiceCell}>{item.description || "Uraian biaya"}</td>
-            <td style={invoiceNumberCell}>{item.quantity || "—"}</td>
-            <td style={invoiceNumberCell}>
-              {item.unitPrice ? formatIdr(Number(item.unitPrice)) : "—"}
-            </td>
-            <td style={invoiceNumberCell}>
-              {item.unitPrice ? formatIdr(invoiceSubtotal(item)) : "—"}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row" colSpan={4} style={invoiceNumberCell}>
-            Total
-          </th>
-          <td style={{ ...invoiceNumberCell, fontWeight: 700 }}>
-            {legacyTotal ||
-              (items.some((item) => item.unitPrice !== "") ? formatIdr(invoiceTotal(items)) : "—")}
-          </td>
-        </tr>
-      </tfoot>
-    </table>
   );
 }

@@ -1,3 +1,4 @@
+import { invoiceDocumentSetting } from "./invoice-document";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -54,9 +55,12 @@ export const verifyPublicDocument = createServerFn({ method: "GET" })
             ? "REVOKED"
             : invoice.status === "Paid"
               ? "PAID & VERIFIED"
-              : "UNPAID",
+              : invoice.status === "Partially Paid"
+                ? "PARTIALLY PAID"
+                : "UNPAID",
         signatoryName: invoiceSigner(invoice.items) ?? "Tim keuangan",
-        signatoryRole: "Penandatangan Invoice",
+        signatoryRole:
+          invoiceDocumentSetting(invoice.items, "invoice_signer_role") || "Penandatangan Invoice",
       });
     };
 

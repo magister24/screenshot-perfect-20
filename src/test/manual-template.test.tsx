@@ -60,6 +60,6 @@ it("menampilkan tabel invoice dan menghitung total dari beberapa item", () => {
     />,
   );
   expect(getByRole("table", { name: "Rincian biaya invoice" })).toBeInTheDocument();
-  expect(getByText(/Rp\s*200\.000/)).toBeInTheDocument();
-  expect(getByText(/Rp\s*215\.000/)).toBeInTheDocument();
+  expect(getByText("200.000")).toBeInTheDocument();
+  expect(getByText("215.000")).toBeInTheDocument();
 });
