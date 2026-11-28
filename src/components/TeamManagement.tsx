@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,22 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
 
+  useEffect(() => {
+    if (!members.length) return;
+    setSelectedSigners((current) => {
+      const next = { ...current };
+      for (const journal of journals) {
+        const manager = members.find((member) => member.full_name === journal.manager_name && member.roles.includes("editor"));
+        const finance = members.find((member) => member.full_name === journal.finance_name && member.roles.includes("finance"));
+        const managerKey = journal.id + ":editor";
+        const financeKey = journal.id + ":finance";
+        if (next[managerKey] === undefined && manager) next[managerKey] = manager.user_id;
+        if (next[financeKey] === undefined && finance) next[financeKey] = finance.user_id;
+      }
+      return next;
+    });
+  }, [journals, members]);
+
   const changeRole = async (userId: string, role: Role, enabled: boolean) => {
     const key = userId + role;
     setBusyKey(key);
@@ -53,10 +69,10 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
     }
     setBusyKey(journal.id + role);
     setNotice("");
-    const column = role === "editor" ? "manager_name" : "finance_name";
-    const { error } = await supabase.from("journals")
-      .update({ [column]: member.full_name })
-      .eq("id", journal.id);
+    const result = role === "editor"
+      ? await supabase.from("journals").update({ manager_name: member.full_name }).eq("id", journal.id)
+      : await supabase.from("journals").update({ finance_name: member.full_name }).eq("id", journal.id);
+    const error = result.error;
     if (error) {
       setNotice("Penandatangan jurnal tidak dapat disimpan.");
     } else {
