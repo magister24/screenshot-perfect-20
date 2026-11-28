@@ -20,7 +20,7 @@ export function signatoryFromReviewer(
   return {
     reviewer_id: reviewer.id,
     name: reviewer.name,
-    role: reviewer.title,
+    role: "Reviewer",
     affiliation: reviewer.affiliation,
     qr_mode: "dynamic",
     active: true,
