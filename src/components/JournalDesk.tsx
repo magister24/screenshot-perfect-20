@@ -2465,7 +2465,7 @@ function BackupWorkspace({
 }) {
   return (
     <div className="space-y-6">
-      <div className="pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Backup menghasilkan dua berkas: JSON untuk data tabel dan ZIP untuk dokumen dari Storage. Akun dan kata sandi tidak disertakan.</p></div>
+      <div className="pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Backup menghasilkan JSON data tabel dan ZIP dokumen Storage. Hanya data yang diizinkan untuk akun aktif yang ikut dicadangkan; daftar seluruh akun dan kata sandi tidak diekspor.</p></div>
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-md border bg-card p-5">
           <div className="flex size-10 items-center justify-center rounded-md bg-secondary text-secondary-foreground"><Download className="size-5" /></div>
