@@ -6,8 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Journal } from "@/lib/journal-domain";
-import { addPersonnel, deletePersonnel, getPersonnel, getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
-import { Check, LoaderCircle, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
+import { addPersonnel, deletePersonnel, getPersonnel, getTeamMembers, setJournalSigner, setTeamMemberRole, updatePersonnel } from "@/lib/team-management.functions";
+import { Check, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
 
 const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
@@ -32,6 +32,9 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<(typeof members)[number] | null>(null);
   const [personnelName, setPersonnelName] = useState("");
+  const [editingPersonnel, setEditingPersonnel] = useState<(typeof personnel)[number] | null>(null);
+  const [editPersonnelName, setEditPersonnelName] = useState("");
+  const [editPersonnelRole, setEditPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const { data: personnel = [], isLoading: personnelLoading } = useQuery({
     queryKey: ["team-personnel"],
@@ -250,10 +253,19 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                       </td>
                       <td className="px-4 py-3"><Badge variant="secondary">{person.source === "reviewers" ? "Reviewer aktif" : "Terdaftar"}</Badge></td>
                       <td className="px-4 py-3 text-right">
-                        <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
-                          {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}
-                          {person.source === "reviewers" ? "Nonaktifkan" : "Hapus"}
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => {
+                            setEditingPersonnel(person);
+                            setEditPersonnelName(person.fullName);
+                            setEditPersonnelRole(person.role as typeof editPersonnelRole);
+                          }}>
+                            <Pencil className="mr-2 size-3.5" />Edit
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
+                            {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}
+                            {person.source === "reviewers" ? "Nonaktifkan" : "Hapus"}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -325,6 +337,60 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
             <Button variant="outline" onClick={() => setAddDialogOpen(false)}>Batal</Button>
             <Button disabled={personnelName.trim().length < 2 || busyKey !== ""} onClick={() => void savePersonnel()}>
               {busyKey === "personnel-save" ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}Simpan personel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editingPersonnel !== null} onOpenChange={(open) => { if (!open) setEditingPersonnel(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit personel</DialogTitle>
+            <DialogDescription>Perbarui nama atau peran personel. Perubahan akan digunakan pada daftar Manajemen Peran.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <label htmlFor="edit-personnel-full-name" className="text-sm font-medium">Nama lengkap</label>
+              <input id="edit-personnel-full-name" value={editPersonnelName} onChange={(event) => setEditPersonnelName(event.target.value)} maxLength={160} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Peran</label>
+              <Select value={editPersonnelRole} onValueChange={(value) => setEditPersonnelRole(value as typeof editPersonnelRole)} disabled={editingPersonnel?.source === "reviewers"}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="reviewer">Reviewer</SelectItem>
+                  <SelectItem value="editor">Journal Manager</SelectItem>
+                  <SelectItem value="finance">Keuangan</SelectItem>
+                  <SelectItem value="auditor">Auditor</SelectItem>
+                </SelectContent>
+              </Select>
+              {editingPersonnel?.source === "reviewers" && <p className="text-xs text-muted-foreground">Peran Reviewer berasal dari modul Reviewer dan tidak dapat diubah di sini.</p>}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingPersonnel(null)}>Batal</Button>
+            <Button disabled={editPersonnelName.trim().length < 2 || busyKey !== ""} onClick={async () => {
+              if (!editingPersonnel) return;
+              setBusyKey("personnel-edit");
+              setNotice("");
+              try {
+                await updatePersonnel({ data: {
+                  id: editingPersonnel.id,
+                  source: editingPersonnel.source === "reviewers" ? "reviewers" : "team_personnel",
+                  fullName: editPersonnelName,
+                  role: editingPersonnel.source === "reviewers" ? "reviewer" : editPersonnelRole,
+                } });
+                await queryClient.invalidateQueries({ queryKey: ["team-personnel"] });
+                setEditingPersonnel(null);
+                setNotice("Data personel berhasil diperbarui.");
+              } catch (error) {
+                setNotice(error instanceof Error ? error.message : "Data personel gagal diperbarui.");
+              } finally {
+                setBusyKey("");
+              }
+            }}>
+              {busyKey === "personnel-edit" ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Check className="mr-2 size-4" />}
+              Simpan perubahan
             </Button>
           </DialogFooter>
         </DialogContent>
