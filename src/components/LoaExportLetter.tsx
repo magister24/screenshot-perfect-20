@@ -68,10 +68,12 @@ export function LoaExportLetter({
 }) {
   return (
     <div
+      className="journal-export-document"
       style={{
         position: "relative",
+        fontSize: "12px",
         fontFamily: '"Times New Roman", Times, serif',
-        fontSize: "11pt",
+        fontSize: "12px",
         lineHeight: 1.18,
         paddingTop: "2.5rem",
       }}
