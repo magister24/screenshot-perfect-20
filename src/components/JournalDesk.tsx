@@ -2307,6 +2307,7 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
     ? row["journal_name"] : "jurnal";
   const authors = readArticleAuthors(article?.authors);
   const affiliations = [...new Set(authors.map((author) => author.affiliation.trim()).filter(Boolean))];
+  const journalRecord = article ? undefined : undefined;
   const issued = typeof row["date"] === "string" ? new Date(`${row["date"].slice(0, 10)}T00:00:00Z`) : undefined;
   const date = issued && Number.isFinite(issued.getTime()) ? new Intl.DateTimeFormat("id-ID", {
     day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
@@ -2328,10 +2329,11 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
         journal={journal}
         title={valueAsText(row["title"])}
         addressee={authors[0]?.name || ""}
-        authors={valueAsText(row["authors_text"])}
+        authors={authors.map((author) => author.name).filter(Boolean).join("; ")}
+        authorDetails={authors.map((author) => ({ name: author.name, affiliation: author.affiliation }))}
         affiliations={affiliations.join("; ")}
-        volume={valueAsText(row["volume"])}
-        issue={valueAsText(row["issue"])}
+        volume={valueAsText(row["volume"]) || valueAsText(article?.volume) || valueAsText(journalRecord?.volume)}
+        issue={valueAsText(row["issue"]) || valueAsText(article?.issue) || valueAsText(journalRecord?.issue)}
         doi={doi}
         revoked={row["status"] === "Revoked"}
       />
