@@ -59,12 +59,22 @@ export function DocumentQrExport({
     };
   }, [kind, id, loaToken, draft]);
 
+  function buildDocumentHtml() {
+    if (!documentRef.current) return "";
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' +
+      '@page{size:letter portrait;margin:0}' +
+      'html,body{width:8.5in;min-height:11in;margin:0;padding:0;background:#fff;color:#171717;font-family:"Times New Roman",Times,serif}' +
+      '*,*::before,*::after{box-sizing:border-box}' +
+      '.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}' +
+      '.print-document,.reference-document-sheet{display:block;width:8.5in!important;max-width:8.5in!important;min-height:11in;margin:0!important;padding:1rem!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;overflow:visible!important}' +
+      'table{width:100%;border-collapse:collapse;break-inside:auto}tr,td,th{break-inside:avoid;page-break-inside:avoid}' +
+      'img{max-width:100%;height:auto}' +
+      '</style></head><body>' + documentRef.current.outerHTML + '</body></html>';
+  }
+
   function downloadWord() {
     if (!documentRef.current) return;
-    const html =
-      '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:letter;margin:0.55in}html,body{margin:0;padding:0;font-family:"Times New Roman",Times,serif;color:#171717}.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important;box-sizing:border-box}.print-document{width:100%;max-width:100%;background:#fff}</style></head><body>' +
-      documentRef.current.outerHTML +
-      "</body></html>";
+    const html = buildDocumentHtml();
     const content = qr ? wordDocumentWithQr(html, qr.image) : html;
     const url = URL.createObjectURL(new Blob([content], { type: "application/msword" }));
     const link = document.createElement("a");
@@ -72,6 +82,22 @@ export function DocumentQrExport({
     link.download = filename.replace(/[\\/:*?"<>|]/g, "-") + ".doc";
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function printDocument() {
+    if (!documentRef.current) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+      return;
+    }
+    printWindow.document.open();
+    printWindow.document.write(buildDocumentHtml());
+    printWindow.document.close();
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
   }
 
   return (
@@ -157,7 +183,7 @@ export function DocumentQrExport({
           type="button"
           variant="outline"
           disabled={exportDisabled || (!draft && !qr)}
-          onClick={() => window.print()}
+          onClick={printDocument}
         >
           Cetak / simpan PDF
         </Button>
