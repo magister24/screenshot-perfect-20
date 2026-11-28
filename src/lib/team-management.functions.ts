@@ -99,6 +99,7 @@ const personnelSchema = z.object({
   id: z.string().uuid(),
   fullName: z.string().trim().min(2).max(160),
   role: personnelRoleSchema,
+  title: z.string().trim().max(160).optional(),
 });
 type Personnel = z.infer<typeof personnelSchema> & { source?: "team_personnel" | "reviewers"; email?: string | null; affiliation?: string | null };
 const PERSONNEL_SETTING_KEY = "team_personnel";
@@ -139,7 +140,7 @@ export const getPersonnel = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [manualPersonnel, reviewerResult] = await Promise.all([
       readPersonnel(supabaseAdmin),
-      supabaseAdmin.from("reviewers").select("id,name,email,affiliation,active").eq("active", true).order("name"),
+      supabaseAdmin.from("reviewers").select("id,name,title,email,affiliation,active").eq("active", true).order("name"),
     ]);
     if (reviewerResult.error) {
       console.error("[Team management] Reviewer personnel lookup failed:", reviewerResult.error);
@@ -148,6 +149,7 @@ export const getPersonnel = createServerFn({ method: "GET" })
     const reviewerPersonnel = (reviewerResult.data ?? []).map((reviewer: any) => ({
       id: reviewer.id,
       fullName: reviewer.name,
+      title: reviewer.title ?? "",
       role: "reviewer" as const,
       source: "reviewers" as const,
       email: reviewer.email ?? null,
@@ -201,7 +203,7 @@ export const updatePersonnel = createServerFn({ method: "POST" })
     const fullName = data.fullName.trim().replace(/\\s+/g, " ");
     if (data.source === "reviewers") {
       if (data.role !== "reviewer") throw new Error("Peran data Reviewer tidak dapat diubah dari sini.");
-      const { error } = await supabaseAdmin.from("reviewers").update({ name: fullName }).eq("id", data.id);
+      const { error } = await supabaseAdmin.from("reviewers").update({ name: fullName, title: data.title?.trim() || null }).eq("id", data.id);
       if (error) throw new Error("Nama Reviewer gagal diperbarui.");
       return { ok: true };
     }
@@ -215,7 +217,7 @@ export const updatePersonnel = createServerFn({ method: "POST" })
     );
     if (duplicate) throw new Error("Personel dengan nama dan peran tersebut sudah terdaftar.");
     const next = [...personnel];
-    next[index] = { ...next[index], fullName, role: data.role };
+    next[index] = { ...next[index], fullName, role: data.role, ...(data.title !== undefined ? { title: data.title.trim() } : {}) };
     await writePersonnel(supabaseAdmin, next);
     return { ok: true };
   });
