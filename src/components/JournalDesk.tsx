@@ -1,3 +1,9 @@
+import {
+  defaultTemplateTypes,
+  ManualTemplateDocument,
+  manualTemplateFields,
+  templateLayout,
+} from "./ManualTemplateDocument";
 import { TemplateDocumentPreview } from "./TemplateDocumentPreview";
 import {
   DropdownMenu,
@@ -8,7 +14,7 @@ import {
 import { reviewPrompt } from "@/lib/review-prompt";
 import { ProviderModelFields } from "./ProviderModelFields";
 import { draftFromProvider, saveProvider, deleteProvider } from "@/lib/ai-provider.functions";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
@@ -256,7 +262,7 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
     columns: [
       { key: "name", label: "Nama template" },
       { key: "type", label: "Jenis" },
-      { key: "filename", label: "Berkas" },
+      { key: "template_source", label: "Sumber" },
       { key: "version", label: "Versi" },
       { key: "active", label: "Aktif" },
     ],
@@ -403,7 +409,21 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
     case "journals":
       return data.journals as unknown as DisplayRow[];
     case "templates":
-      return data.templates as unknown as DisplayRow[];
+      return [
+        ...data.templates.map((template) => ({
+          ...template,
+          template_source: isObject(template.fields) && isObject(template.fields["manualDocument"])
+            ? "Manual"
+            : template.filename || (template.file_url ? "Unggahan" : "Tata letak bawaan"),
+        })),
+        ...defaultTemplateTypes.filter((type) => !data.templates.some((template) =>
+          template.type === type && template.active &&
+          (template.file_url || (isObject(template.fields) && isObject(template.fields["manualDocument"]))),
+        )).map((type) => ({
+          id: `builtin-${type}`, type, name: templateLayout(type).name,
+          version: "1.0", active: true, template_source: "Bawaan", builtin: true,
+        })),
+      ];
     case "reviewers":
       return data.reviewers as unknown as DisplayRow[];
     case "signatures":
@@ -535,6 +555,14 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
   if (page === "templates") {
     values["type"] ||= "review";
     values["version"] ||= "1.0";
+    const stored = isObject(row?.["fields"]) ? row["fields"]["manualDocument"] : undefined;
+    values["template_mode"] = isObject(stored) || !row?.["file_url"] ? "manual" : "upload";
+    if (isObject(stored)) {
+      for (const field of manualTemplateFields(values["type"])) {
+        const value = stored[field.key];
+        if (typeof value === "string") values[`template_${field.key}`] = value;
+      }
+    }
   }
   if (page === "loa") {
     values["article_id"] ||= data.articles[0]?.id ?? "none";
@@ -675,7 +703,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   };
 
   const openEdit = (row: DisplayRow) => {
-    setEditingRow(row);
+    setEditingRow(row["builtin"] ? null : row);
     setFormValues(initialValues(activePage, data, row));
     setSelectedFile(null);
     setFormOpen(true);
@@ -790,12 +818,25 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       } else if (activePage === "templates") {
         const id = rowId || crypto.randomUUID();
         let filePath = typeof editingRow?.["file_url"] === "string" ? editingRow["file_url"] : null;
-        if (selectedFile) filePath = await uploadFile("templates", id, selectedFile);
+        const manual = value("template_mode") === "manual";
+        const newFile = manual ? null : selectedFile;
+        if (newFile) filePath = await uploadFile("templates", id, newFile);
+        if (!manual && !filePath) throw new Error("Pilih berkas template untuk diunggah.");
+        const previousFields = editingRow?.["fields"];
+        const fields = isJsonRecord(previousFields) ? { ...previousFields } as Record<string, Json> : {};
+        if (manual) {
+          fields["manualDocument"] = Object.fromEntries(manualTemplateFields(value("type")).map(
+            ({ key }) => [key, value(`template_${key}`)],
+          ));
+        } else {
+          delete fields["manualDocument"];
+        }
         const payload = {
+          fields,
           name: value("name"),
           type: value("type") || "review",
           version: value("version") || "1.0",
-          filename: selectedFile?.name ?? (typeof editingRow?.["filename"] === "string" ? editingRow["filename"] : null),
+          filename: newFile?.name ?? (typeof editingRow?.["filename"] === "string" ? editingRow["filename"] : null),
           file_url: filePath,
           active: true,
         };
@@ -1286,7 +1327,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DialogDescription>Isi data yang diperlukan untuk workspace jurnal.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
-            {activePage==="ai-settings" && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
+            {(activePage === "ai-settings" || activePage === "templates") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
               {fieldsForPage(activePage, data).map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
@@ -1332,7 +1373,53 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 onBase={base=>setFormValues(current=>({...current,base_url:base,selected_model:""}))}
                 onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
             </div>
-            {fieldsHaveFile(activePage) && (
+            {activePage === "templates" && (
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="template-mode">Cara membuat template</Label>
+                  <Select value={formValues["template_mode"] || "manual"} onValueChange={(mode) => setFormValues(
+                    (current) => ({ ...current, template_mode: mode }),
+                  )}>
+                    <SelectTrigger id="template-mode"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="manual">Isi manual</SelectItem>
+                      <SelectItem value="upload">Unggah berkas</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {formValues["template_mode"] === "manual" && (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {manualTemplateFields(formValues["type"]).map(({ key, label, placeholder }) => {
+                        const id = `template_${key}`;
+                        const props = {
+                          id,
+                          placeholder,
+                          value: formValues[id] ?? "",
+                          onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                            setFormValues((current) => ({ ...current, [id]: event.target.value })),
+                        };
+                        return <div key={id} className={key === "body" ? "sm:col-span-2" : undefined}>
+                          <Label htmlFor={id} className="mb-1.5 block">{label}</Label>
+                          {key === "body" ? <Textarea {...props} rows={4} /> : <Input {...props} />}
+                        </div>;
+                      })}
+                    </div>
+                    <details>
+                      <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau template</summary>
+                      <ManualTemplateDocument
+                        type={formValues["type"]}
+                        journalName={data.journals[0]?.name}
+                        values={Object.fromEntries(manualTemplateFields(formValues["type"]).map(
+                          ({ key }) => [key, formValues[`template_${key}`]],
+                        ))}
+                      />
+                    </details>
+                  </>
+                )}
+              </div>
+            )}
+            {fieldsHaveFile(activePage) && (activePage !== "templates" || formValues["template_mode"] === "upload") && (
               <div>
                 <Label htmlFor="journal-upload" className="mb-1.5 block text-xs font-semibold">Berkas {activePage === "articles" ? "naskah" : "template"}</Label>
                 <Input
@@ -1344,7 +1431,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
               </div>
             )}
-            {activePage === "templates" && typeof editingRow?.["file_url"] === "string" && (
+            {activePage === "templates" && formValues["template_mode"] === "upload" && typeof editingRow?.["file_url"] === "string" && (
               <Button type="button" variant="outline" onClick={() => {
                 const path = editingRow?.["file_url"];
                 if (typeof path === "string") void openPrivateFile("templates", path);
@@ -1436,7 +1523,15 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DialogDescription>{valueAsText(previewRow?.[activePage === "templates" ? "name" : activePage === "loa" ? "loa_number" : "invoice_number"])}</DialogDescription>
           </DialogHeader>
           {previewRow && (activePage === "templates" ? (
-            <TemplateDocumentPreview
+            !previewRow["file_url"] || (isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])) ? (
+              <ManualTemplateDocument
+                type={previewRow["type"]}
+                journalName={data.journals[0]?.name}
+                values={isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])
+                  ? previewRow["fields"]["manualDocument"] : {}}
+                exportName={valueAsText(previewRow["name"])}
+              />
+            ) : <TemplateDocumentPreview
               key={String(previewRow["id"])}
               path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
@@ -1544,10 +1639,10 @@ function DataTable({
                           )}
                           {canEdit && (
                             <DropdownMenuItem onSelect={() => onEdit(row)}>
-                              <Pencil /> Edit
+                              <Pencil /> {row["builtin"] ? "Gunakan template" : "Edit"}
                             </DropdownMenuItem>
                           )}
-                          {canDelete && (
+                          {canDelete && !row["builtin"] && (
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive"
                               onSelect={() => onDelete(row)}

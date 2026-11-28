@@ -1,0 +1,158 @@
+import { useRef } from "react";
+import { Button } from "@/components/ui/button";
+
+const layouts = {
+  review: {
+    name: "Review naskah",
+    title: "LEMBAR REVIEW NASKAH",
+    fields: [
+      ["Judul artikel", "Judul naskah yang ditinjau"],
+      ["Reviewer", "Nama reviewer"],
+      ["Rekomendasi", "Terima / revisi / tolak"],
+    ],
+    bodyLabel: "Catatan review",
+    body: "Ringkas kontribusi naskah, jelaskan temuan utama, dan berikan saran perbaikan.",
+  },
+  invoice: {
+    name: "Invoice APC",
+    title: "INVOICE ARTICLE PROCESSING CHARGE",
+    fields: [
+      ["Ditagihkan kepada", "Nama penulis atau institusi"],
+      ["Judul artikel", "Judul naskah"],
+      ["Total APC", "Rp …"],
+    ],
+    bodyLabel: "Instruksi pembayaran",
+    body: "Cantumkan referensi invoice saat melakukan pembayaran.",
+  },
+  loa: {
+    name: "Letter of Acceptance",
+    title: "LETTER OF ACCEPTANCE",
+    fields: [
+      ["Judul artikel", "Judul naskah yang diterima"],
+      ["Penulis", "Nama penulis"],
+      ["Edisi", "Volume, nomor, dan tahun terbit"],
+    ],
+    bodyLabel: "Pernyataan penerimaan",
+    body: "Dengan ini kami menyatakan bahwa naskah tersebut telah diterima untuk diterbitkan pada jurnal kami.",
+  },
+  certificate: {
+    name: "Sertifikat",
+    title: "SERTIFIKAT",
+    fields: [
+      ["Penerima", "Nama penerima"],
+      ["Kegiatan", "Nama kegiatan"],
+      ["Peran", "Peran penerima"],
+    ],
+    bodyLabel: "Pernyataan",
+    body: "Sertifikat diberikan sebagai penghargaan atas kontribusi yang diberikan.",
+  },
+};
+
+export const defaultTemplateTypes = ["review", "invoice", "loa"] as const;
+
+export function templateLayout(type: unknown) {
+  return typeof type === "string" && Object.hasOwn(layouts, type)
+    ? layouts[type as keyof typeof layouts]
+    : layouts.review;
+}
+
+export function manualTemplateFields(type: unknown) {
+  const layout = templateLayout(type);
+  return [
+    { key: "heading", label: "Judul dokumen", placeholder: layout.title },
+    { key: "journal", label: "Nama jurnal atau instansi", placeholder: "Nama jurnal" },
+    { key: "number", label: "Nomor dokumen", placeholder: "Nomor dokumen" },
+    { key: "date", label: "Tanggal", placeholder: "Tanggal dokumen" },
+    ...layout.fields.map(([label, placeholder], index) => ({
+      key: `detail${index}`,
+      label,
+      placeholder,
+    })),
+    { key: "body", label: layout.bodyLabel, placeholder: layout.body },
+    { key: "signatory", label: "Nama penandatangan", placeholder: "Nama penandatangan" },
+  ];
+}
+
+export function ManualTemplateDocument({
+  type,
+  values,
+  journalName,
+  exportName,
+}: {
+  type: unknown;
+  values: Record<string, unknown>;
+  journalName: string | undefined;
+  exportName?: string;
+}) {
+  const documentRef = useRef<HTMLElement>(null);
+  const layout = templateLayout(type);
+  const fields = manualTemplateFields(type);
+  const value = (key: string) => {
+    const input = values[key];
+    return typeof input === "string" && input.trim()
+      ? input.trim()
+      : (key === "journal" ? journalName : undefined) ||
+          fields.find((field) => field.key === key)?.placeholder;
+  };
+  const details = [fields[2]!, fields[3]!, ...fields.slice(4, 4 + layout.fields.length)];
+
+  function downloadWord() {
+    if (!documentRef.current || !exportName) return;
+    const html =
+      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+      documentRef.current.outerHTML +
+      "</body></html>";
+    const url = URL.createObjectURL(new Blob([html], { type: "application/msword" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = exportName.replace(/[\\/:*?"<>|]/g, "-") + ".doc";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <>
+      <article
+        ref={documentRef}
+        className="print-document min-w-0 rounded-md border bg-white text-black"
+        style={{
+          padding: "2rem",
+          fontFamily: "Georgia, serif",
+          lineHeight: 1.6,
+          overflowWrap: "anywhere",
+        }}
+      >
+        <header
+          style={{ textAlign: "center", borderBottom: "2px solid #222", paddingBottom: "1rem" }}
+        >
+          <p style={{ fontWeight: 700, textTransform: "uppercase" }}>{value("journal")}</p>
+          <h3 style={{ fontWeight: 700, fontSize: "1.25rem" }}>{value("heading")}</h3>
+        </header>
+        <dl style={{ margin: "1.5rem 0" }}>
+          {details.map(({ key, label }) => (
+            <div key={key} style={{ marginBottom: "0.5rem" }}>
+              <dt style={{ fontWeight: 700 }}>{label}</dt>
+              <dd>{value(key)}</dd>
+            </div>
+          ))}
+        </dl>
+        <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
+        <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
+        <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
+          <p>Penandatangan</p>
+          <p style={{ marginTop: "1rem", fontWeight: 700 }}>{value("signatory")}</p>
+        </footer>
+      </article>
+      {exportName && (
+        <div className="no-print flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={downloadWord}>
+            Unduh DOC
+          </Button>
+          <Button type="button" variant="outline" onClick={() => window.print()}>
+            Cetak / simpan PDF
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
