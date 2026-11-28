@@ -966,6 +966,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
       } else if (activePage === "invoices") {
         const article = data.articles.find((item) => item.id === value("article_id"));
         const journal = data.journals.find((item) => item.id === article?.journal_id) ?? data.journals[0];
+        if (!editingRow && !journal?.finance_name?.trim()) {
+          throw new Error("Tetapkan akun dengan peran Keuangan pada Manajemen Peran sebelum menerbitkan invoice.");
+        }
         const amount = Number(value("total_amount"));
         if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nominal APC harus lebih dari nol.");
         const id = rowId || idFor("INV");
