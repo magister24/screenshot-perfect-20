@@ -799,7 +799,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     const path = `${id}/${Date.now()}-${safeFileName(file.name)}`;
     const options = file.type ? { upsert: false, contentType: file.type } : { upsert: false };
     const { error } = await supabase.storage.from(bucket).upload(path, file, options);
-    if (error) throw new Error("Berkas tidak dapat diunggah. Periksa format dan ukuran berkas.");
+    if (error) {
+      console.error("Storage upload failed (" + bucket + "/" + path + "):", error);
+      const message = error.message || "Periksa izin penyimpanan dan ukuran berkas.";
+      if (message.toLowerCase().includes("bucket") || message.toLowerCase().includes("not found")) {
+        throw new Error('Bucket penyimpanan "' + bucket + '" tidak ditemukan. Pastikan bucket tersebut tersedia di penyimpanan aplikasi.');
+      }
+      throw new Error("Berkas gagal diunggah: " + message);
+    }
     return path;
   };
 
@@ -901,7 +908,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           if (error) throw new Error("Jurnal tidak dapat disimpan. Periksa kode jurnal.");
         }
         if (selectedFile) {
-          const storagePath = await uploadFile("templates", `journal-logos/${journalId}`, selectedFile);
+          const storagePath = await uploadFile("templates", journalId, selectedFile);
           const { error } = await supabase.from("system_settings").upsert({
             key: `journal_logo:${journalId}`,
             value: { storagePath, filename: selectedFile.name, updatedAt: new Date().toISOString() },
