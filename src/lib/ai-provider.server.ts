@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
+const lovableGatewayBase = "https://ai.gateway.lovable.dev/v1";
+
 const knownBases = [
   "https://api.openai.com/v1",
   "https://api.deepseek.com",
@@ -8,7 +10,7 @@ const knownBases = [
   "https://openrouter.ai/api/v1",
   "https://api.groq.com/openai/v1",
   "https://generativelanguage.googleapis.com/v1beta/openai",
-  "https://ai.gateway.lovable.dev/v1",
+  lovableGatewayBase,
   "https://partner.api-github.com/v1",
   "https://router.classai.id/v1",
 ];
@@ -25,7 +27,7 @@ const knownAliases = new Map([
     "https://generativelanguage.googleapis.com/v1beta",
     "https://generativelanguage.googleapis.com/v1beta/openai",
   ],
-  ["https://ai.gateway.lovable.dev", "https://ai.gateway.lovable.dev/v1"],
+  ["https://ai.gateway.lovable.dev", lovableGatewayBase],
 ]);
 
 function cleanBase(raw: string) {
@@ -137,10 +139,16 @@ export async function providerRequest(
   route: "models" | "chat/completions",
   body?: object,
 ) {
-  const response = await fetch(providerBase(base) + "/" + route, {
+  const url = providerBase(base);
+  const requestKey =
+    key || (url === lovableGatewayBase ? process.env["LOVABLE_API_KEY"]?.trim() : "");
+  if (url === lovableGatewayBase && !requestKey)
+    throw new Error("Lovable AI belum aktif di server proyek. Hubungi pengelola aplikasi.");
+
+  const response = await fetch(url + "/" + route, {
     method: body ? "POST" : "GET",
     headers: {
-      ...(key ? { Authorization: "Bearer " + key } : {}),
+      ...(requestKey ? { Authorization: "Bearer " + requestKey } : {}),
       "Content-Type": "application/json",
     },
     redirect: "error",
@@ -165,9 +173,22 @@ export async function providerRequest(
 }
 export async function modelList(base: string, key: string) {
   const result = z
-    .object({ data: z.array(z.object({ id: z.string().min(1) })) })
+    .object({
+      data: z.array(
+        z.object({ id: z.string().min(1), supported_surfaces: z.unknown().optional() }),
+      ),
+    })
     .safeParse(await providerRequest(base, key, "models"));
   if (!result.success || !result.data.data.length)
     throw new Error("Endpoint /models belum memberikan daftar model kompatibel OpenAI.");
-  return [...new Set(result.data.data.map((m) => m.id))].sort();
+  const models =
+    providerBase(base) === lovableGatewayBase
+      ? result.data.data.filter(
+          (model) =>
+            !Array.isArray(model.supported_surfaces) ||
+            model.supported_surfaces.includes("chat-completions"),
+        )
+      : result.data.data;
+  if (!models.length) throw new Error("Gateway belum menyediakan model chat untuk proyek ini.");
+  return [...new Set(models.map((model) => model.id))].sort();
 }

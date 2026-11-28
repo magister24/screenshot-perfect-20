@@ -1328,7 +1328,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               ))}
               {activePage==="ai-settings" && <ProviderModelFields id={editingRow?getRowId(editingRow):undefined}
                 base={formValues["base_url"]??""} apiKey={apiKey} model={formValues["selected_model"]??""}
-                onKey={setApiKey} onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
+                onKey={setApiKey}
+                onBase={base=>setFormValues(current=>({...current,base_url:base,selected_model:""}))}
+                onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
             </div>
             {fieldsHaveFile(activePage) && (
               <div>
