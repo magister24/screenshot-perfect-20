@@ -55,7 +55,7 @@ export function JournalLetterhead({
   return (
     <header
       className="print-document mb-4 bg-white px-6 py-5 text-black"
-      style={{ fontFamily: '"Times New Roman", Times, serif' }}
+      style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
       aria-label={`Kop surat ${journal.name}`}
     >
       <div style={{ display: "grid", gridTemplateColumns: "76px minmax(0, 1fr) 76px", alignItems: "center", gap: "12px" }}>
@@ -63,9 +63,9 @@ export function JournalLetterhead({
           {logoUrl && <img src={logoUrl} alt={`Logo ${journal.name}`} style={{ maxWidth: "76px", maxHeight: "76px", objectFit: "contain" }} />}
         </div>
         <div style={{ textAlign: "center" }}>
-          <p style={{ fontSize: "13pt", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>{journal.name}</p>
+          <p style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>{journal.name}</p>
           {details.map((detail, index) => (
-            <p key={index} style={{ fontSize: "9pt", margin: "2px 0", whiteSpace: "pre-wrap" }}>{detail}</p>
+            <p key={index} style={{ fontSize: "11px", margin: "2px 0", whiteSpace: "pre-wrap" }}>{detail}</p>
           ))}
         </div>
         <div aria-hidden="true" />
