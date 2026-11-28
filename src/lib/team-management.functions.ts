@@ -100,7 +100,7 @@ const personnelSchema = z.object({
   fullName: z.string().trim().min(2).max(160),
   role: personnelRoleSchema,
 });
-type Personnel = z.infer<typeof personnelSchema>;
+type Personnel = z.infer<typeof personnelSchema> & { source?: "team_personnel" | "reviewers"; email?: string | null; affiliation?: string | null };
 const PERSONNEL_SETTING_KEY = "team_personnel";
 
 async function readPersonnel(supabaseAdmin: any): Promise<Personnel[]> {
@@ -137,7 +137,32 @@ export const getPersonnel = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    return readPersonnel(supabaseAdmin);
+    const [manualPersonnel, reviewerResult] = await Promise.all([
+      readPersonnel(supabaseAdmin),
+      supabaseAdmin.from("reviewers").select("id,name,email,affiliation,active").eq("active", true).order("name"),
+    ]);
+    if (reviewerResult.error) {
+      console.error("[Team management] Reviewer personnel lookup failed:", reviewerResult.error);
+      throw new Error("Daftar personel Reviewer gagal dimuat.");
+    }
+    const reviewerPersonnel = (reviewerResult.data ?? []).map((reviewer: any) => ({
+      id: reviewer.id,
+      fullName: reviewer.name,
+      role: "reviewer" as const,
+      source: "reviewers" as const,
+      email: reviewer.email ?? null,
+      affiliation: reviewer.affiliation ?? null,
+    }));
+    const manualReviewerKeys = new Set(manualPersonnel
+      .filter((person) => person.role === "reviewer")
+      .map((person) => person.fullName.trim().toLocaleLowerCase("id")));
+    const uniqueReviewerPersonnel = reviewerPersonnel.filter((person) =>
+      !manualReviewerKeys.has(person.fullName.trim().toLocaleLowerCase("id"))
+    );
+    return [
+      ...manualPersonnel.map((person) => ({ ...person, source: "team_personnel" as const })),
+      ...uniqueReviewerPersonnel,
+    ];
   });
 
 export const addPersonnel = createServerFn({ method: "POST" })
@@ -164,10 +189,15 @@ export const addPersonnel = createServerFn({ method: "POST" })
 
 export const deletePersonnel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ id: z.string().uuid() }))
+  .inputValidator(z.object({ id: z.string().uuid(), source: z.enum(["team_personnel", "reviewers"]).default("team_personnel") }))
   .handler(async ({ context, data }) => {
     await requireAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.source === "reviewers") {
+      const { error } = await supabaseAdmin.from("reviewers").update({ active: false }).eq("id", data.id);
+      if (error) throw new Error("Personel Reviewer tidak dapat dinonaktifkan.");
+      return { ok: true };
+    }
     const personnel = await readPersonnel(supabaseAdmin);
     const next = personnel.filter((item) => item.id !== data.id);
     if (next.length === personnel.length) throw new Error("Personel tidak ditemukan.");
