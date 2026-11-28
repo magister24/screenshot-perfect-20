@@ -1,0 +1,161 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
+import type { Journal } from "@/lib/journal-domain";
+import { getTeamMembers, setTeamMemberRole } from "@/lib/team-management.functions";
+import { Check, LoaderCircle, ShieldCheck, UserCog } from "lucide-react";
+
+const roleOptions = [
+  { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
+  { value: "reviewer", label: "Reviewer", detail: "Dapat ditugaskan untuk review dan tanda tangan laporan review" },
+  { value: "finance", label: "Keuangan", detail: "Penanggung jawab tanda tangan invoice" },
+  { value: "author", label: "Penulis", detail: "Akses sebagai penulis" },
+  { value: "admin", label: "Administrator", detail: "Akses penuh pengelolaan sistem" },
+] as const;
+
+type Role = typeof roleOptions[number]["value"];
+
+export function TeamManagement({ journals }: { journals: Journal[] }) {
+  const queryClient = useQueryClient();
+  const { data: members = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["team-members"],
+    queryFn: () => getTeamMembers(),
+  });
+  const [busyKey, setBusyKey] = useState("");
+  const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    setSelectedSigners((current) => {
+      const next = { ...current };
+      for (const journal of journals) {
+        if (next[journal.id] === undefined) next[journal.id] = "";
+      }
+      return next;
+    });
+  }, [journals]);
+
+  const changeRole = async (userId: string, role: Role, enabled: boolean) => {
+    const key = userId + role;
+    setBusyKey(key);
+    setNotice("");
+    try {
+      await setTeamMemberRole({ data: { userId, role, enabled } });
+      await queryClient.invalidateQueries({ queryKey: ["team-members"] });
+      setNotice("Peran berhasil diperbarui.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Perubahan peran gagal disimpan.");
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  const saveJournalSigner = async (journal: Journal, role: "editor" | "finance") => {
+    const userId = selectedSigners[`${journal.id}:${role}`];
+    const member = members.find((item) => item.user_id === userId && item.roles.includes(role));
+    if (!member) {
+      setNotice("Pilih pengguna aktif yang memiliki peran sesuai.");
+      return;
+    }
+    setBusyKey(journal.id + role);
+    setNotice("");
+    const column = role === "editor" ? "manager_name" : "finance_name";
+    const { error } = await supabase.from("journals")
+      .update({ [column]: member.full_name })
+      .eq("id", journal.id);
+    if (error) {
+      setNotice("Penandatangan jurnal tidak dapat disimpan.");
+    } else {
+      setNotice(`Penandatangan ${role === "editor" ? "LoA" : "invoice"} untuk ${journal.name} berhasil diperbarui.`);
+      await queryClient.invalidateQueries({ queryKey: ["journal-workspace"] });
+    }
+    setBusyKey("");
+  };
+
+  if (isLoading) return <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Memuat daftar pengguna…</div>;
+  if (isError) return <Card><CardContent className="space-y-3 p-6"><p className="text-sm text-destructive">Data pengguna tidak dapat dimuat. Pastikan akun Anda memiliki peran Administrator.</p><Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button></CardContent></Card>;
+
+  const eligible = (role: Role) => members.filter((member) => member.roles.includes(role));
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
+          <CardDescription>Kelola hak akses akun yang sudah terdaftar. Pembuatan akun dan undangan tetap dilakukan melalui pengaturan autentikasi Supabase/Lovable.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
+          {members.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun terdaftar.</p> : members.map((member) => (
+            <div key={member.user_id} className="rounded-lg border p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                <div className="min-w-0">
+                  <p className="font-semibold">{member.full_name || "Tanpa nama"}</p>
+                  <p className="break-all text-xs text-muted-foreground">{member.email}</p>
+                  {member.affiliation && <p className="mt-1 text-xs text-muted-foreground">{member.affiliation}</p>}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {member.roles.map((role) => {
+                    const option = roleOptions.find((item) => item.value === role);
+                    return <Badge key={role} variant="secondary">{option?.label ?? role}</Badge>;
+                  })}
+                  {member.roles.length === 0 && <Badge variant="outline">Belum ada peran</Badge>}
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {roleOptions.map((role) => {
+                  const active = member.roles.includes(role.value);
+                  const key = member.user_id + role.value;
+                  return (
+                    <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
+                      disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
+                      {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
+                      {active ? "Hapus " : "Tambah "}{role.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /><CardTitle>Penandatangan QR per jurnal</CardTitle></div>
+          <CardDescription>Pilih pemegang peran resmi untuk dokumen baru. Nama penandatangan disimpan pada profil jurnal; dokumen yang sudah diterbitkan tetap mempertahankan nama penandatangan saat diterbitkan.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {journals.length === 0 ? <p className="text-sm text-muted-foreground">Tambahkan jurnal terlebih dahulu.</p> : journals.map((journal) => (
+            <div key={journal.id} className="grid gap-4 rounded-lg border p-4 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+              <div><p className="font-semibold">{journal.name}</p><p className="text-xs text-muted-foreground">{journal.code}</p></div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Journal Manager · LoA</label>
+                <Select value={selectedSigners[journal.id + ":editor"] ?? ""} onValueChange={(value) => setSelectedSigners((current) => ({ ...current, [journal.id + ":editor"]: value }))}>
+                  <SelectTrigger><SelectValue placeholder={journal.manager_name || "Pilih Journal Manager"} /></SelectTrigger>
+                  <SelectContent>{eligible("editor").map((member) => <SelectItem key={member.user_id} value={member.user_id}>{member.full_name} · {member.email}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">Saat ini: {journal.manager_name || "Belum ditentukan"}</p>
+                <Button size="sm" variant="outline" disabled={busyKey !== "" || !selectedSigners[journal.id + ":editor"]} onClick={() => void saveJournalSigner(journal, "editor")}>Simpan penandatangan LoA</Button>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Keuangan · Invoice</label>
+                <Select value={selectedSigners[journal.id + ":finance"] ?? ""} onValueChange={(value) => setSelectedSigners((current) => ({ ...current, [journal.id + ":finance"]: value }))}>
+                  <SelectTrigger><SelectValue placeholder={journal.finance_name || "Pilih petugas keuangan"} /></SelectTrigger>
+                  <SelectContent>{eligible("finance").map((member) => <SelectItem key={member.user_id} value={member.user_id}>{member.full_name} · {member.email}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">Saat ini: {journal.finance_name || "Belum ditentukan"}</p>
+                <Button size="sm" variant="outline" disabled={busyKey !== "" || !selectedSigners[journal.id + ":finance"]} onClick={() => void saveJournalSigner(journal, "finance")}>Simpan penandatangan invoice</Button>
+              </div>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">Reviewer tetap dikelola melalui menu Reviewer. Akun yang diberi peran Reviewer harus memiliki data pada daftar Reviewer agar dapat dipilih sebagai penandatangan laporan review.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
