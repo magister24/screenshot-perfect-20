@@ -65,7 +65,8 @@ export function PeerReviewExportForm({
   const checked = revision ? "revise" : chosen;
   return (
     <div
-      style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11pt", lineHeight: 1.3 }}
+      className="journal-export-document"
+      style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "12px", lineHeight: 1.5 }}
     >
       {eIssn && (
         <p style={{ textAlign: "right", fontSize: "9pt", fontWeight: 700 }}>E-ISSN: {eIssn}</p>
