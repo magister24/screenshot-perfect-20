@@ -41,6 +41,7 @@ export function LoaExportLetter({
   title,
   addressee,
   authors,
+  authorDetails = [],
   affiliations,
   volume,
   issue,
@@ -55,6 +56,7 @@ export function LoaExportLetter({
   title: string;
   addressee: string;
   authors: string;
+  authorDetails?: { name: string; affiliation: string }[];
   affiliations: string;
   volume: string;
   issue: string;
@@ -97,8 +99,17 @@ export function LoaExportLetter({
           label="Identitas artikel"
           rows={[
             ["Judul Artikel", title],
-            ["Ditulis oleh", authors],
-            ["Aviliasi", affiliations],
+            ...(authorDetails.length
+              ? authorDetails.flatMap((author, index) => [
+                  [`Penulis ${index + 1}`, author.name || "—"] as [string, string],
+                  ...(author.affiliation.trim()
+                    ? [[`Afiliasi ${index + 1}`, author.affiliation.trim()] as [string, string]]
+                    : []),
+                ])
+              : [
+                  ["Ditulis oleh", authors],
+                  ...(affiliations.trim() ? [["Afiliasi", affiliations] as [string, string]] : []),
+                ]),
           ]}
         />
         <p style={{ margin: "0.9rem 0 0.55rem" }}>
@@ -119,9 +130,9 @@ export function LoaExportLetter({
           label="Rencana penerbitan"
           rows={[
             ["Nama Jurnal", journal],
-            ["Volume", volume],
-            ["Nomor", issue],
-            ["DOI", doi || "-"],
+            ["Volume", volume || "Belum ditentukan"],
+            ["Nomor", issue || "Belum ditentukan"],
+            ...(doi.trim() ? [["DOI", doi] as [string, string]] : []),
           ]}
         />
         <p style={{ margin: "0.5rem 0" }}>
