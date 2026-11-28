@@ -196,6 +196,7 @@ export const updatePersonnel = createServerFn({ method: "POST" })
     source: z.enum(["team_personnel", "reviewers"]).default("team_personnel"),
     fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(160),
     role: personnelRoleSchema,
+    title: z.string().trim().max(160).optional(),
   }))
   .handler(async ({ context, data }) => {
     await requireAdmin(context);
