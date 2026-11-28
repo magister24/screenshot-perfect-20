@@ -9,25 +9,48 @@ const knownBases = [
   "https://api.groq.com/openai/v1",
   "https://generativelanguage.googleapis.com/v1beta/openai",
   "https://ai.gateway.lovable.dev/v1",
+  "https://partner.api-github.com/v1",
 ];
 
-export function providerBase(raw: string, extras = process.env["AI_PROVIDER_BASE_URLS"] ?? "") {
-  let base = raw.trim().replace(/\/+$/, "");
-  if (base === "https://generativelanguage.googleapis.com/v1beta") base += "/openai";
-  const url = new URL(base);
-  if (
-    url.protocol !== "https:" ||
-    url.search ||
-    url.hash ||
-    url.username ||
-    url.password ||
-    ![...knownBases, ...extras.split(",").map((v) => v.trim().replace(/\/+$/, ""))].includes(base)
-  ) {
-    throw new Error(
-      "Base URL belum diizinkan. Tambahkan alamat HTTPS lengkap ke AI_PROVIDER_BASE_URLS di server.",
-    );
+const knownAliases = new Map([
+  ["https://api.openai.com", "https://api.openai.com/v1"],
+  ["https://openrouter.ai", "https://openrouter.ai/api/v1"],
+  ["https://api.groq.com", "https://api.groq.com/openai/v1"],
+  [
+    "https://generativelanguage.googleapis.com",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+  ],
+  [
+    "https://generativelanguage.googleapis.com/v1beta",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+  ],
+  ["https://ai.gateway.lovable.dev", "https://ai.gateway.lovable.dev/v1"],
+]);
+
+function cleanBase(raw: string) {
+  const base = raw.trim().replace(/\/+$/, "");
+  const url = URL.parse(base);
+  if (!url || !/^https:\/\//i.test(base) || /[?#\\]/.test(base) || url.username || url.password) {
+    return;
   }
   return base;
+}
+
+export function providerBase(raw: string, extras = process.env["AI_PROVIDER_BASE_URLS"] ?? "") {
+  const base = cleanBase(raw);
+  if (!base) throw new Error("Masukkan Base URL API HTTPS tanpa kueri, fragmen, atau kredensial.");
+
+  const allowed = new Set([...knownBases, ...extras.split(",").map(cleanBase)]);
+  const endpointBase = base.replace(/\/(?:models|chat\/completions)$/, "");
+  const resolved = knownAliases.get(endpointBase) ?? endpointBase;
+  if (allowed.has(base)) return base;
+  if (allowed.has(resolved)) return resolved;
+
+  throw new Error(
+    "Base URL belum diizinkan. Tambahkan " +
+      resolved +
+      " ke AI_PROVIDER_BASE_URLS di Secrets server, lalu terapkan ulang konfigurasi.",
+  );
 }
 
 const bucket = "journal-provider-secrets";

@@ -34,12 +34,28 @@ describe("Konfigurasi AI", () => {
       .fn()
       .mockResolvedValue(Response.json({ data: [{ id: "z" }, { id: "a" }, { id: "z" }] }));
     vi.stubGlobal("fetch", request);
-    expect(await modelList("https://api.openai.com/v1", "test-only")).toEqual(["a", "z"]);
+    expect(await modelList(" https://api.openai.com/v1/models/ ", "test-only")).toEqual(["a", "z"]);
     expect(request).toHaveBeenCalledWith(
       "https://api.openai.com/v1/models",
       expect.objectContaining({
         redirect: "error",
         headers: expect.objectContaining({ Authorization: "Bearer test-only" }),
+      }),
+    );
+  });
+  it("mengambil daftar model penyedia mitra tanpa konfigurasi Base URL di server", async () => {
+    vi.stubEnv("AI_PROVIDER_BASE_URLS", "");
+    const request = vi.fn().mockResolvedValue(Response.json({ data: [{ id: "partner-model" }] }));
+    vi.stubGlobal("fetch", request);
+
+    expect(await modelList("https://partner.api-github.com/v1", "partner-key")).toEqual([
+      "partner-model",
+    ]);
+    expect(request).toHaveBeenCalledWith(
+      "https://partner.api-github.com/v1/models",
+      expect.objectContaining({
+        redirect: "error",
+        headers: expect.objectContaining({ Authorization: "Bearer partner-key" }),
       }),
     );
   });
@@ -51,6 +67,16 @@ describe("Konfigurasi AI", () => {
     ).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
     expect(providerBase("https://generativelanguage.googleapis.com/v1beta/")).toMatch(/openai$/);
+  });
+  it("menerima alamat bawaan dan endpoint dari Base URL khusus yang diizinkan", () => {
+    expect(providerBase("https://openrouter.ai/")).toBe("https://openrouter.ai/api/v1");
+    expect(
+      providerBase("https://example.org/api/v1/chat/completions", " https://example.org/api/v1/ "),
+    ).toBe("https://example.org/api/v1");
+    expect(() =>
+      providerBase("https://example.org/api/v2/models", "https://example.org/api/v1"),
+    ).toThrow("https://example.org/api/v2");
+    expect(() => providerBase("https://api.openai.com/v1?")).toThrow("tanpa kueri");
   });
   it("merahasiakan isi pesan kesalahan penyedia", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("secret-test", { status: 401 })));

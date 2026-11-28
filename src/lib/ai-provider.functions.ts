@@ -16,7 +16,7 @@ async function authorize({ supabase, userId }: Context) {
 }
 const connection = z.object({
   id: z.string().uuid().optional(),
-  base: z.string().url().max(512),
+  base: z.string().trim().url().max(512),
   key: z.string().trim().max(4096),
 });
 async function resolve(context: Context, input: z.infer<typeof connection>) {
