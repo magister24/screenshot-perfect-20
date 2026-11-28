@@ -29,6 +29,20 @@
       "when": 1795865238530,
       "tag": "0003_deprecate_public_verification_rpc",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795865431411,
+      "tag": "0004_link_qr_signatories_to_reviewers",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795865548710,
+      "tag": "0005_link_loa_signers_to_reviewers",
+      "breakpoints": true
     }
   ]
 }

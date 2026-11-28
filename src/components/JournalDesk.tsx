@@ -73,6 +73,7 @@ import {
   DEFAULT_SETTINGS,
   formatIdr,
   getFirstAuthor,
+  signatoryFromReviewer,
   type Article,
   type Invoice,
   type JournalWorkspaceData,
@@ -269,9 +270,9 @@ const PAGE_META: Record<PageKey, { title: string; description: string; columns: 
   },
   signatures: {
     title: "Penandatangan & QR",
-    description: "Kelola nama, jabatan, dan otorisasi penandatangan dokumen.",
+    description: "Pilih reviewer terdaftar untuk dicantumkan sebagai penandatangan dokumen.",
     columns: [
-      { key: "name", label: "Penandatangan" },
+      { key: "name", label: "Reviewer penandatangan" },
       { key: "role", label: "Jabatan" },
       { key: "affiliation", label: "Afiliasi" },
       { key: "qr_mode", label: "Mode verifikasi" },
@@ -396,7 +397,15 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
     case "reviewers":
       return data.reviewers as unknown as DisplayRow[];
     case "signatures":
-      return data.signatories as unknown as DisplayRow[];
+      return data.signatories.map((signatory) => {
+        const reviewer = data.reviewers.find((item) => item.id === signatory.reviewer_id);
+        return {
+          ...signatory,
+          name: reviewer?.name ?? signatory.name,
+          role: reviewer?.title ?? signatory.role,
+          affiliation: reviewer?.affiliation ?? signatory.affiliation,
+        } as unknown as DisplayRow;
+      });
     case "ai-settings":
       return data.aiProviders as unknown as DisplayRow[];
     case "ai-usage":
@@ -417,6 +426,7 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
 function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
   const articleOptions = data.articles.map((article) => ({ value: article.id, label: `${article.id} · ${article.title}` }));
   const invoiceOptions = data.invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoice_number} · ${invoice.bill_to ?? "Penulis"}` }));
+  const reviewerOptions = data.reviewers.map((reviewer) => ({ value: reviewer.id, label: `${reviewer.name}${reviewer.affiliation ? ` · ${reviewer.affiliation}` : ""}` }));
   switch (page) {
     case "articles":
       return [
@@ -455,6 +465,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
     case "loa":
       return [
         { key: "article_id", label: "Artikel tujuan", kind: "select", options: articleOptions },
+        { key: "reviewer_id", label: "Reviewer penandatangan", kind: "select", required: true, options: reviewerOptions },
         { key: "loa_number", label: "Nomor LoA", placeholder: "Kosongkan untuk nomor otomatis" },
       ];
     case "invoices":
@@ -473,11 +484,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "notes", label: "Catatan", kind: "textarea" },
       ];
     case "signatures":
-      return [
-        { key: "name", label: "Nama penandatangan", required: true },
-        { key: "role", label: "Jabatan" },
-        { key: "affiliation", label: "Afiliasi" },
-      ];
+      return [{ key: "reviewer_id", label: "Reviewer penandatangan", kind: "select", required: true, options: reviewerOptions }];
     case "ai-settings":
       return [
         { key: "name", label: "Nama penyedia", required: true },
@@ -520,7 +527,10 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     values["type"] ||= "review";
     values["version"] ||= "1.0";
   }
-  if (page === "loa") values["article_id"] ||= data.articles[0]?.id ?? "none";
+  if (page === "loa") {
+    values["article_id"] ||= data.articles[0]?.id ?? "none";
+    values["reviewer_id"] ||= data.reviewers[0]?.id ?? "";
+  }
   if (page === "invoices") {
     values["article_id"] ||= data.articles[0]?.id ?? "none";
     values["total_amount"] ||= String(data.journals[0]?.default_apc ?? 1500000);
@@ -530,7 +540,13 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     const invoice = data.invoices.find((item) => item.id === values["invoice_id"]);
     values["amount"] ||= String(invoice?.remaining_amount ?? 0);
   }
-  if (page === "signatures") values["qr_mode"] = "dynamic";
+  if (page === "signatures") {
+    const linkedReviewer = typeof row?.["reviewer_id"] === "string" && data.reviewers.some((reviewer) => reviewer.id === row["reviewer_id"])
+      ? row["reviewer_id"]
+      : data.reviewers[0]?.id;
+    values["reviewer_id"] = typeof linkedReviewer === "string" ? linkedReviewer : "";
+    values["qr_mode"] = "dynamic";
+  }
   if (page === "ai-settings") {
     values["base_url"] ||= "https://generativelanguage.googleapis.com/v1beta";
     values["selected_model"] ||= "gemini-2.5-flash";
@@ -670,6 +686,23 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     return path;
   };
 
+  const openPrivateFile = async (bucket: "manuscripts" | "templates", path: string) => {
+    const previewWindow = window.open("about:blank", "_blank");
+    if (!previewWindow) {
+      showNotice("error", "Izinkan tab baru untuk membuka berkas privat.");
+      return;
+    }
+    previewWindow.opener = null;
+    try {
+      const { data: signedFile, error } = await supabase.storage.from(bucket).createSignedUrl(path, 120);
+      if (error || !signedFile?.signedUrl) throw new Error("Tautan berkas tidak dapat dibuat.");
+      previewWindow.location.replace(signedFile.signedUrl);
+    } catch (error) {
+      previewWindow.close();
+      showNotice("error", error instanceof Error ? error.message : "Berkas privat tidak dapat dibuka.");
+    }
+  };
+
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
@@ -760,11 +793,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         if (result.error) throw new Error("Template tidak dapat disimpan.");
       } else if (activePage === "loa") {
         const article = data.articles.find((item) => item.id === value("article_id"));
+        const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
+        if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
         const id = rowId || idFor("LOA");
         const sequence = String(data.loaDocuments.length + 1).padStart(3, "0");
         const currentYear = new Date().getFullYear();
         const payload = {
           article_id: article?.id ?? null,
+          reviewer_id: reviewer.id,
           title: article?.title ?? "",
           authors_text: article ? getFirstAuthor(article.authors).name : "",
           journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
@@ -774,6 +810,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           date: new Date().toISOString().slice(0, 10),
           loa_number: value("loa_number") || `${sequence}/LOA/${data.journals[0]?.code ?? "JRN"}/${currentYear}`,
           verification_token: typeof editingRow?.["verification_token"] === "string" ? editingRow["verification_token"] : crypto.randomUUID(),
+          signatory_name: reviewer.name,
+          signatory_role: reviewer.title,
           status: typeof editingRow?.["status"] === "string" ? editingRow["status"] : "Approved",
         };
         const result = editingRow
@@ -824,13 +862,9 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         });
         if (error) throw new Error("Pembayaran tidak dapat dicatat. Periksa invoice dan nominalnya.");
       } else if (activePage === "signatures") {
-        const payload = {
-          name: value("name"),
-          role: value("role") || null,
-          affiliation: value("affiliation") || null,
-          qr_mode: "dynamic",
-          active: true,
-        };
+        const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
+        if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
+        const payload = signatoryFromReviewer(reviewer);
         const result = editingRow
           ? await supabase.from("signatories").update(payload).eq("id", rowId)
           : await supabase.from("signatories").insert(payload);
@@ -1203,7 +1237,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                     <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari pada daftar" placeholder="Cari pada daftar ini" className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" />
                   </div>
                   {pageMeta.canCreate && (
-                    <Button onClick={() => openNew()} disabled={activePage === "payments" && data.invoices.length === 0}>
+                    <Button onClick={() => openNew()} disabled={(activePage === "payments" && data.invoices.length === 0) || ((activePage === "signatures" || activePage === "loa") && data.reviewers.length === 0)}>
                       <Plus />
                       {activePage === "payments" ? "Catat pembayaran" : activePage === "articles" ? "Tambah artikel" : `Tambah ${pageMeta.title.toLocaleLowerCase()}`}
                     </Button>
@@ -1217,9 +1251,12 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   <p>Arsip sumber menyimpan pengaturan penyedia, tetapi hasil review dan ekstraksi di sana masih berupa contoh. Tidak ada pemanggilan model AI aktif atau kunci penyedia di berkas yang dikirim.</p>
                 </div>
               )}
-              {activePage === "payments" && data.invoices.length === 0 && (
+          {activePage === "payments" && data.invoices.length === 0 && (
                 <p className="mb-4 text-sm text-muted-foreground">Buat invoice terlebih dahulu sebelum mencatat pembayaran.</p>
               )}
+          {(activePage === "signatures" || activePage === "loa") && data.reviewers.length === 0 && (
+            <p className="mb-4 text-sm text-muted-foreground">Tambahkan reviewer terlebih dahulu agar dapat dipilih sebagai penandatangan QR.</p>
+          )}
 
               {activePage === "articles" && filteredRows.length > 0 && (
                 <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" />{filteredRows.length} naskah</div>
@@ -1297,6 +1334,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
               </div>
             )}
+            {activePage === "templates" && typeof editingRow?.["file_url"] === "string" && (
+              <Button type="button" variant="outline" onClick={() => {
+                const path = editingRow?.["file_url"];
+                if (typeof path === "string") void openPrivateFile("templates", path);
+              }}>
+                <Eye /> Buka template tersimpan
+              </Button>
+            )}
             {activePage === "payments" && previewPayment && (
               <div className="rounded-md border bg-muted/50 p-3 text-sm">
                 <p className="font-semibold">Setelah pembayaran ini</p>
@@ -1354,7 +1399,16 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                   <ul className="mt-2 space-y-2">
                     {activeArticle.versions.map((version, index) => {
                       if (!isObject(version)) return null;
-                      return <li key={`${activeArticle.id}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"><span>{valueAsText(version["filename"])}</span><span className="text-xs text-muted-foreground">{valueAsText(version["sizeKb"])} KB</span></li>;
+                      const storagePath = version["storagePath"];
+                      return (
+                        <li key={`${activeArticle.id}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                          <span>{valueAsText(version["filename"])}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">{valueAsText(version["sizeKb"])} KB</span>
+                            {typeof storagePath === "string" && <Button type="button" size="sm" variant="outline" onClick={() => void openPrivateFile("manuscripts", storagePath)}><Eye /> Buka berkas</Button>}
+                          </span>
+                        </li>
+                      );
                     })}
                   </ul>
                 ) : <p className="mt-2 text-sm text-muted-foreground">Belum ada berkas naskah.</p>}

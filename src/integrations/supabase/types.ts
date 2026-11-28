@@ -357,6 +357,7 @@ export type Database = {
           journal_name: string | null
           loa_number: string
           qr_hash: string | null
+          reviewer_id: string | null
           signatory_name: string | null
           signatory_role: string | null
           status: string
@@ -376,6 +377,7 @@ export type Database = {
           journal_name?: string | null
           loa_number: string
           qr_hash?: string | null
+          reviewer_id?: string | null
           signatory_name?: string | null
           signatory_role?: string | null
           status?: string
@@ -395,6 +397,7 @@ export type Database = {
           journal_name?: string | null
           loa_number?: string
           qr_hash?: string | null
+          reviewer_id?: string | null
           signatory_name?: string | null
           signatory_role?: string | null
           status?: string
@@ -409,6 +412,13 @@ export type Database = {
             columns: ["article_id"]
             isOneToOne: false
             referencedRelation: "articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loa_documents_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "reviewers"
             referencedColumns: ["id"]
           },
         ]
@@ -621,6 +631,7 @@ export type Database = {
           id: string
           name: string
           qr_mode: string
+          reviewer_id: string | null
           role: string | null
           signature_image_url: string | null
         }
@@ -631,6 +642,7 @@ export type Database = {
           id?: string
           name: string
           qr_mode?: string
+          reviewer_id?: string | null
           role?: string | null
           signature_image_url?: string | null
         }
@@ -641,10 +653,19 @@ export type Database = {
           id?: string
           name?: string
           qr_mode?: string
+          reviewer_id?: string | null
           role?: string | null
           signature_image_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "signatories_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "reviewers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       system_settings: {
         Row: {

@@ -14,6 +14,19 @@ export type AiUsageLog = Tables<"ai_usage_logs">;
 export type AuditLog = Tables<"audit_logs">;
 export type RecycleItem = Tables<"recycle_bin">;
 
+export function signatoryFromReviewer(
+  reviewer: Pick<Reviewer, "id" | "name" | "title" | "affiliation">,
+): Pick<Signatory, "reviewer_id" | "name" | "role" | "affiliation" | "qr_mode" | "active"> {
+  return {
+    reviewer_id: reviewer.id,
+    name: reviewer.name,
+    role: reviewer.title,
+    affiliation: reviewer.affiliation,
+    qr_mode: "dynamic",
+    active: true,
+  };
+}
+
 export type JournalWorkspaceData = {
   articles: Article[];
   journals: Journal[];
