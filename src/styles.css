@@ -181,6 +181,37 @@
   }
 }
 
+.sidebar-scrollbar {
+  --scroll-thumb: rgb(255 255 255 / 30%);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.sidebar-scrollbar:is(:hover, :focus-within) {
+  --scroll-thumb: rgb(255 255 255 / 55%);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .sidebar-scrollbar {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .sidebar-scrollbar::-webkit-scrollbar {
+    width: 4px;
+    background: transparent;
+  }
+  .sidebar-scrollbar::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--scroll-thumb);
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar-scrollbar {
+    --scroll-thumb: ButtonText;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
