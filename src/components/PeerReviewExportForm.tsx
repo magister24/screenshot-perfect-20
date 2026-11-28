@@ -9,7 +9,7 @@ import { ReviewRatingTable } from "./ReviewRatingTable";
 const band: CSSProperties = {
   backgroundColor: "#c00000",
   color: "#fff",
-  fontSize: "10pt",
+  fontSize: "11px",
   fontWeight: 700,
   textAlign: "center",
   padding: "2px 6px",
@@ -68,11 +68,11 @@ export function PeerReviewExportForm({
       className="journal-export-document"
       style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
     >
-      <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
+      <style>{`.journal-export-document, .journal-export-document * { font-family: "Times New Roman", Times, serif !important; font-size: 11px !important; line-height: 1.4 !important; }`}</style>
       {eIssn && (
-        <p style={{ textAlign: "right", fontSize: "9pt", fontWeight: 700 }}>E-ISSN: {eIssn}</p>
+        <p style={{ textAlign: "right", fontSize: "11px", fontWeight: 700 }}>E-ISSN: {eIssn}</p>
       )}
-      <h3 style={{ fontSize: "12pt", fontWeight: 700, textAlign: "center", marginTop: "0.7rem" }}>
+      <h3 style={{ fontSize: "11px", fontWeight: 700, textAlign: "center", marginTop: "0.7rem" }}>
         {heading}
       </h3>
       <h4 style={band}>ARTIKEL / ARTICLE</h4>
