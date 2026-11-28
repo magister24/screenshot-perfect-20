@@ -241,14 +241,6 @@
 }
 
 @media print {
-  .journal-export-document,
-  .journal-export-document * {
-    font-size: 11px !important;
-    line-height: 1.4 !important;
-  }
-}
-
-@media print {
   .no-print {
     display: none !important;
   }
@@ -314,15 +306,21 @@
 }
 
 @page journal-letter {
-  size: letter;
-  margin: 0.55in;
+  size: letter portrait;
+  margin: 0;
 }
 
 @media print {
   .reference-document-sheet {
     page: journal-letter;
-    min-height: 0;
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    min-height: 11in;
+    margin: 0 !important;
+    padding: 1rem !important;
+    border: 0 !important;
     color: #171717;
     background: #fff;
+    box-shadow: none !important;
   }
 }
