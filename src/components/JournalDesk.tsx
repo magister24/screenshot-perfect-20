@@ -1933,6 +1933,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 row={previewRow}
                 article={loaExportArticle}
                 journalRecord={data.journals.find((item) => item.id === loaExportArticle?.journal_id)}
+                settings={data.settings}
               />
             </DocumentReferencePreview>
           ) : <InvoiceDocumentPreview key={getRowId(previewRow)} row={previewRow} data={data} />)}
@@ -2328,10 +2329,11 @@ function PromptWorkspace({language,depth}:{language:string;depth:string}) {
 }
 
 
-function LoaDocumentPreview({ row, article, journalRecord }: {
+function LoaDocumentPreview({ row, article, journalRecord, settings = [] }: {
   row: DisplayRow;
   article: JournalWorkspaceData["articles"][number] | undefined;
   journalRecord?: JournalWorkspaceData["journals"][number];
+  settings?: JournalWorkspaceData["settings"];
 }) {
   const journal = typeof row["journal_name"] === "string" && row["journal_name"].trim()
     ? row["journal_name"] : "jurnal";
@@ -2353,8 +2355,9 @@ function LoaDocumentPreview({ row, article, journalRecord }: {
       signatureDate={loaUsesReferenceBrand(journal) ? `Kendari, ${date}`.trim() : date}
       {...(typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
     >
+      <JournalLetterhead journal={journalRecord} settings={settings} />
       <LoaExportLetter
-        number={valueAsText(row["loa_number"])}
+        number={valueAsText(row["loa_number"])
         journal={journal}
         title={valueAsText(row["title"])}
         addressee={authors[0]?.name || ""}
