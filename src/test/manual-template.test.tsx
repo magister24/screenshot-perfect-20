@@ -9,7 +9,7 @@ import {
 describe("Template dokumen manual", () => {
   it.each([
     ["review", "LEMBAR REVIEW NASKAH", "Rekomendasi"],
-    ["invoice", "INVOICE ARTICLE PROCESSING CHARGE", "Total APC"],
+    ["invoice", "INVOICE ARTICLE PROCESSING CHARGE", "Ditagihkan kepada"],
     ["loa", "LETTER OF ACCEPTANCE", "Edisi"],
   ] as const)("merender tata letak %s dengan input yang sesuai", (type, title, label) => {
     expect(defaultTemplateTypes).toContain(type);
@@ -28,4 +28,35 @@ describe("Template dokumen manual", () => {
     expect(getByRole("button", { name: "Unduh DOC" })).toBeInTheDocument();
     expect(getByRole("button", { name: "Cetak / simpan PDF" })).toBeInTheDocument();
   });
+});
+
+it("menampilkan pertanyaan tersimpan dan ruang jawaban pada template LoA", () => {
+  const { getByText, queryByText } = render(
+    <ManualTemplateDocument
+      type="loa"
+      journalName="Jurnal Uji"
+      values={{ questions: ["Apakah penulis sudah menyetujui edisi?"] }}
+    />,
+  );
+  expect(getByText(/Apakah penulis sudah menyetujui edisi/)).toBeInTheDocument();
+  expect(getByText("Jawaban:")).toBeInTheDocument();
+  expect(queryByText(/jadwal terbit sudah dikonfirmasi/)).not.toBeInTheDocument();
+});
+
+it("menampilkan tabel invoice dan menghitung total dari beberapa item", () => {
+  const { getByRole, getByText } = render(
+    <ManualTemplateDocument
+      type="invoice"
+      journalName="Jurnal Uji"
+      values={{
+        invoiceItems: [
+          { description: "Biaya APC", quantity: "2", unitPrice: "100000" },
+          { description: "Penyuntingan", quantity: "1", unitPrice: "15000" },
+        ],
+      }}
+    />,
+  );
+  expect(getByRole("table", { name: "Rincian biaya invoice" })).toBeInTheDocument();
+  expect(getByText(/Rp\s*200\.000/)).toBeInTheDocument();
+  expect(getByText(/Rp\s*215\.000/)).toBeInTheDocument();
 });

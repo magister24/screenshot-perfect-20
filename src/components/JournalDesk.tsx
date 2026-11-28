@@ -1,3 +1,8 @@
+import {
+  invoiceTotal,
+  ManualTemplateItemFields,
+  readManualTemplateItems,
+} from "./ManualTemplateItems";
 import { ArticleAuthorFields, authorDrafts, type AuthorDraft } from "./ArticleAuthorFields";
 import {
   defaultTemplateTypes,
@@ -648,6 +653,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [editingRow, setEditingRow] = useState<DisplayRow | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [authors, setAuthors] = useState<AuthorDraft[]>([]);
+  const [templateItems, setTemplateItems] = useState(() => readManualTemplateItems("review"));
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DisplayRow | null>(null);
@@ -697,6 +703,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     setEditingRow(null);
     setFormValues(initialValues(page, data));
     if (page === "articles") setAuthors(authorDrafts(undefined));
+    if (page === "templates") setTemplateItems(readManualTemplateItems("review"));
     setSelectedFile(null);
     setFormOpen(true);
   };
@@ -705,6 +712,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     setEditingRow(row["builtin"] ? null : row);
     setFormValues(initialValues(activePage, data, row));
     if (activePage === "articles") setAuthors(authorDrafts(row["authors"]));
+    if (activePage === "templates") {
+      const stored = isObject(row["fields"]) ? row["fields"]["manualDocument"] : undefined;
+      setTemplateItems(readManualTemplateItems(row["type"], isObject(stored) ? stored : {}));
+    }
     setSelectedFile(null);
     setFormOpen(true);
   };
@@ -837,9 +848,27 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         const previousFields = editingRow?.["fields"];
         const fields = isJsonRecord(previousFields) ? { ...previousFields } as Record<string, Json> : {};
         if (manual) {
-          fields["manualDocument"] = Object.fromEntries(manualTemplateFields(value("type")).map(
+          const type = value("type");
+          const previousDocument = fields["manualDocument"];
+          const document: Record<string, Json> = Object.fromEntries(manualTemplateFields(type).map(
             ({ key }) => [key, value(`template_${key}`)],
           ));
+          if (type === "review" || type === "loa") {
+            document["questions"] = templateItems.questions.map((question) => question.trim()).filter(Boolean);
+          }
+          if (type === "invoice") {
+            const items = templateItems.invoiceItems;
+            if (!items.length || items.some((item) => !item.description.trim()))
+              throw new Error("Isi sekurang-kurangnya satu uraian biaya invoice.");
+            if (items.some(({ quantity, unitPrice }) => !Number.isSafeInteger(Number(quantity)) ||
+              Number(quantity) < 1 || !Number.isSafeInteger(Number(unitPrice)) || Number(unitPrice) < 0) ||
+              !Number.isSafeInteger(invoiceTotal(items)))
+              throw new Error("Periksa jumlah dan harga satuan. Gunakan bilangan bulat yang valid.");
+            document["invoiceItems"] = items.map((item) => ({ ...item, description: item.description.trim() }));
+            if (items.every((item) => item.unitPrice === "") && isObject(previousDocument) &&
+              typeof previousDocument["detail2"] === "string") document["detail2"] = previousDocument["detail2"];
+          }
+          fields["manualDocument"] = document;
         } else {
           delete fields["manualDocument"];
         }
@@ -1354,7 +1383,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                       rows={4}
                     />
                   ) : field.kind === "select" ? (
-                    <Select value={formValues[field.key] || "none"} onValueChange={(selected) => setFormValues((current) => ({ ...current, [field.key]: selected === "none" ? "" : selected }))}>
+                    <Select value={formValues[field.key] || "none"} onValueChange={(selected) => {
+                      if (activePage === "templates" && field.key === "type" && selected !== formValues["type"])
+                        setTemplateItems(readManualTemplateItems(selected));
+                      setFormValues((current) => ({ ...current, [field.key]: selected === "none" ? "" : selected }));
+                    }}>
                       <SelectTrigger id={`field-${field.key}`}><SelectValue placeholder="Pilih salah satu" /></SelectTrigger>
                       <SelectContent>
                         {!field.required && <SelectItem value="none">Tidak ditentukan</SelectItem>}
@@ -1418,14 +1451,18 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                         </div>;
                       })}
                     </div>
+                    <ManualTemplateItemFields type={formValues["type"]} items={templateItems} onChange={setTemplateItems} />
                     <details>
                       <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau template</summary>
                       <ManualTemplateDocument
                         type={formValues["type"]}
                         journalName={data.journals[0]?.name}
-                        values={Object.fromEntries(manualTemplateFields(formValues["type"]).map(
-                          ({ key }) => [key, formValues[`template_${key}`]],
-                        ))}
+                        values={{
+                          ...Object.fromEntries(manualTemplateFields(formValues["type"]).map(
+                            ({ key }) => [key, formValues[`template_${key}`]],
+                          )),
+                          ...templateItems,
+                        }}
                       />
                     </details>
                   </>

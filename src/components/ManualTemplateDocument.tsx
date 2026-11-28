@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
+import { formatIdr } from "@/lib/journal-domain";
+import { invoiceSubtotal, invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
 import { Button } from "@/components/ui/button";
 
 const layouts = {
@@ -19,7 +21,6 @@ const layouts = {
     fields: [
       ["Ditagihkan kepada", "Nama penulis atau institusi"],
       ["Judul artikel", "Judul naskah"],
-      ["Total APC", "Rp …"],
     ],
     bodyLabel: "Instruksi pembayaran",
     body: "Cantumkan referensi invoice saat melakukan pembayaran.",
@@ -87,6 +88,7 @@ export function ManualTemplateDocument({
   const documentRef = useRef<HTMLElement>(null);
   const layout = templateLayout(type);
   const fields = manualTemplateFields(type);
+  const { questions, invoiceItems } = readManualTemplateItems(type, values);
   const value = (key: string) => {
     const input = values[key];
     return typeof input === "string" && input.trim()
@@ -136,6 +138,37 @@ export function ManualTemplateDocument({
             </div>
           ))}
         </dl>
+        {(type === "review" || type === "loa") && questions.length > 0 && (
+          <section style={{ marginBottom: "1.5rem" }}>
+            <h4 style={{ fontWeight: 700 }}>
+              {type === "review" ? "Pertanyaan review" : "Poin konfirmasi LoA"}
+            </h4>
+            <ol style={{ listStyle: "decimal", paddingLeft: "1.5rem" }}>
+              {questions.map((question, index) => (
+                <li
+                  key={index}
+                  style={{ marginBottom: "0.75rem", breakInside: "avoid", whiteSpace: "pre-wrap" }}
+                >
+                  {question || "Pertanyaan"}
+                  <p style={{ borderBottom: "1px solid #aaa", paddingBottom: "0.25rem" }}>
+                    Jawaban:
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {type === "invoice" && (
+          <InvoiceTemplateTable
+            items={invoiceItems}
+            legacyTotal={
+              invoiceItems.every((item) => item.unitPrice === "") &&
+              typeof values["detail2"] === "string"
+                ? values["detail2"]
+                : ""
+            }
+          />
+        )}
         <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
         <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
         <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
@@ -154,5 +187,78 @@ export function ManualTemplateDocument({
         </div>
       )}
     </>
+  );
+}
+
+const invoiceCell: CSSProperties = {
+  border: "1px solid #777",
+  padding: "0.4rem",
+  verticalAlign: "top",
+};
+const invoiceNumberCell: CSSProperties = { ...invoiceCell, textAlign: "right" };
+
+function InvoiceTemplateTable({
+  items,
+  legacyTotal,
+}: {
+  items: ReturnType<typeof readManualTemplateItems>["invoiceItems"];
+  legacyTotal: string;
+}) {
+  return (
+    <table
+      aria-label="Rincian biaya invoice"
+      style={{
+        width: "100%",
+        borderCollapse: "collapse",
+        marginBottom: "1.5rem",
+        fontSize: "0.9em",
+      }}
+    >
+      <thead style={{ backgroundColor: "#f1f1f1" }}>
+        <tr>
+          <th scope="col" style={invoiceCell}>
+            No.
+          </th>
+          <th scope="col" style={{ ...invoiceCell, textAlign: "left" }}>
+            Uraian
+          </th>
+          <th scope="col" style={invoiceNumberCell}>
+            Jumlah
+          </th>
+          <th scope="col" style={invoiceNumberCell}>
+            Harga satuan
+          </th>
+          <th scope="col" style={invoiceNumberCell}>
+            Subtotal
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item, index) => (
+          <tr key={index} style={{ breakInside: "avoid" }}>
+            <td style={invoiceCell}>{index + 1}</td>
+            <td style={invoiceCell}>{item.description || "Uraian biaya"}</td>
+            <td style={invoiceNumberCell}>{item.quantity || "—"}</td>
+            <td style={invoiceNumberCell}>
+              {item.unitPrice ? formatIdr(Number(item.unitPrice)) : "—"}
+            </td>
+            <td style={invoiceNumberCell}>
+              {item.unitPrice ? formatIdr(invoiceSubtotal(item)) : "—"}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row" colSpan={4} style={invoiceNumberCell}>
+            Total
+          </th>
+          <td style={{ ...invoiceNumberCell, fontWeight: 700 }}>
+            {legacyTotal ||
+              (items.some((item) => item.unitPrice !== "") ? formatIdr(invoiceTotal(items)) : "—")}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
   );
 }
