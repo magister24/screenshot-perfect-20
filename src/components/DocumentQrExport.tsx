@@ -62,7 +62,7 @@ export function DocumentQrExport({
   function downloadWord() {
     if (!documentRef.current) return;
     const html =
-      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+      '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:letter;margin:0.55in}html,body{margin:0;padding:0;font-family:"Times New Roman",Times,serif;color:#171717}.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important;box-sizing:border-box}.print-document{width:100%;max-width:100%;background:#fff}</style></head><body>' +
       documentRef.current.outerHTML +
       "</body></html>";
     const content = qr ? wordDocumentWithQr(html, qr.image) : html;
@@ -78,12 +78,12 @@ export function DocumentQrExport({
     <>
       <article
         ref={documentRef}
-        className="print-document reference-document-sheet"
+        className="journal-export-document print-document reference-document-sheet"
         style={{
           color: "#171717",
           background: "#fff",
           fontFamily: "Georgia, serif",
-          lineHeight: 1.5,
+          fontSize: "11px",\n          lineHeight: 1.4,
           padding: kind === "loa" ? "1rem clamp(1rem, 4vw, 2rem)" : "1rem",
           overflowWrap: "anywhere",
         }}
