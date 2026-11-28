@@ -34,6 +34,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [personnelName, setPersonnelName] = useState("");
   const [editingPersonnel, setEditingPersonnel] = useState<(typeof personnel)[number] | null>(null);
   const [editPersonnelName, setEditPersonnelName] = useState("");
+  const [editPersonnelTitle, setEditPersonnelTitle] = useState("");
   const [editPersonnelRole, setEditPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const { data: personnel = [], isLoading: personnelLoading } = useQuery({
@@ -244,6 +245,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                     <tr key={person.id} className="align-top">
                       <td className="px-4 py-3">
                         <p className="font-semibold">{person.fullName}</p>
+                        {person.title && <p className="mt-0.5 text-xs text-muted-foreground">{person.title}</p>}
                         {person.email && <p className="mt-0.5 break-all text-xs text-muted-foreground">{person.email}</p>}
                         {person.affiliation && <p className="mt-1 text-xs text-muted-foreground">{person.affiliation}</p>}
                       </td>
@@ -257,6 +259,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                           <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => {
                             setEditingPersonnel(person);
                             setEditPersonnelName(person.fullName);
+                            setEditPersonnelTitle(person.title ?? "");
                             setEditPersonnelRole(person.role as typeof editPersonnelRole);
                           }}>
                             <Pencil className="mr-2 size-3.5" />Edit
@@ -320,6 +323,15 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               <label htmlFor="personnel-full-name" className="text-sm font-medium">Nama lengkap</label>
               <input id="personnel-full-name" value={personnelName} onChange={(event) => setPersonnelName(event.target.value)} maxLength={160} placeholder="Masukkan nama lengkap" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
             </div>
+            {(editingPersonnel?.role === "reviewer" || editingPersonnel?.source === "reviewers") && (
+              <div className="space-y-2">
+                <label htmlFor="edit-personnel-title" className="text-sm font-medium">Jabatan reviewer</label>
+                <input id="edit-personnel-title" value={editPersonnelTitle}
+                  onChange={(event) => setEditPersonnelTitle(event.target.value)} maxLength={160}
+                  placeholder="Contoh: Dr., M.H., Guru Besar"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
+              </div>
+            )}
             <div className="space-y-2">
               <label className="text-sm font-medium">Peran</label>
               <Select value={personnelRole} onValueChange={(value) => setPersonnelRole(value as typeof personnelRole)}>
@@ -379,6 +391,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                   source: editingPersonnel.source === "reviewers" ? "reviewers" : "team_personnel",
                   fullName: editPersonnelName,
                   role: editingPersonnel.source === "reviewers" ? "reviewer" : editPersonnelRole,
+                  title: editPersonnelTitle,
                 } });
                 await queryClient.invalidateQueries({ queryKey: ["team-personnel"] });
                 setEditingPersonnel(null);
