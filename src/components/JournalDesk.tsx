@@ -534,8 +534,12 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: Per
       ];
     case "loa":
       return [
-        { key: "article_id", label: "Artikel tujuan", kind: "select", options: articleOptions },
+        { key: "article_id", label: "Artikel tujuan", kind: "select", required: true, options: articleOptions },
         { key: "loa_number", label: "Nomor LoA", placeholder: "Kosongkan untuk nomor otomatis" },
+        { key: "date", label: "Tanggal penerbitan LoA", kind: "date", required: true },
+        { key: "volume", label: "Volume", placeholder: "Contoh: 5" },
+        { key: "issue", label: "Nomor terbitan", placeholder: "Contoh: 2" },
+        { key: "doi", label: "DOI artikel (opsional)", placeholder: "https://doi.org/..." },
       ];
     case "invoices":
       return [
@@ -618,7 +622,14 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     }
   }
   if (page === "loa") {
-    if (!row) values["article_id"] ||= data.articles[0]?.id ?? "none";
+    values["article_id"] ||= row?.["article_id"] ? String(row["article_id"]) : data.articles[0]?.id ?? "none";
+    const article = data.articles.find((item) => item.id === values["article_id"]);
+    const journal = data.journals.find((item) => item.id === article?.journal_id);
+    const metadata = article?.extracted_metadata;
+    values["date"] ||= typeof row?.["date"] === "string" ? row["date"] : new Date().toISOString().slice(0, 10);
+    values["volume"] ||= valueAsText(row?.["volume"]) !== "—" ? valueAsText(row?.["volume"]) : article?.volume ?? journal?.volume ?? "";
+    values["issue"] ||= valueAsText(row?.["issue"]) !== "—" ? valueAsText(row?.["issue"]) : article?.issue ?? journal?.issue ?? "";
+    values["doi"] ||= isObject(metadata) && typeof metadata["doi"] === "string" ? metadata["doi"] : "";
   }
   if (page === "invoices") {
     values["article_id"] ||= data.articles[0]?.id ?? "none";
@@ -997,10 +1008,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           title: article?.title ?? "",
           authors_text: article ? readArticleAuthors(article.authors).map((author) => author.name).filter(Boolean).join(", ") : "",
           journal_name: typeof issued?.["journal_name"] === "string" ? issued["journal_name"] : journal?.name ?? null,
-          volume: article?.volume ?? journal?.volume ?? null,
-          issue: article?.issue ?? journal?.issue ?? null,
+          volume: value("volume").trim() || article?.volume || journal?.volume || null,
+          issue: value("issue").trim() || article?.issue || journal?.issue || null,
           year: article?.year ?? String(currentYear),
-          date: typeof editingRow?.["date"] === "string" ? editingRow["date"] : new Date().toISOString().slice(0, 10),
+          date: value("date") || new Date().toISOString().slice(0, 10),
           loa_number: value("loa_number") || `${sequence}/LOA/${journal?.code ?? "JRN"}/${currentYear}`,
           verification_token: typeof editingRow?.["verification_token"] === "string" ? editingRow["verification_token"] : crypto.randomUUID(),
           status: typeof editingRow?.["status"] === "string" ? editingRow["status"] : "Approved",
@@ -1009,6 +1020,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           ? await supabase.from("loa_documents").update(payload).eq("id", id)
           : await supabase.from("loa_documents").insert({ id, ...payload });
         if (result.error) throw new Error("Surat LoA tidak dapat disimpan.");
+        const doi = value("doi").trim();
+        if (article && doi) {
+          const previousMetadata = isObject(article.extracted_metadata) ? article.extracted_metadata : {};
+          const { error: metadataError } = await supabase.from("articles").update({
+            extracted_metadata: { ...previousMetadata, doi },
+          }).eq("id", article.id);
+          if (metadataError) throw new Error("LoA tersimpan, tetapi DOI gagal diperbarui pada metadata artikel.");
+        }
       } else if (activePage === "invoices") {
         const article = data.articles.find((item) => item.id === value("article_id"));
         const journal = data.journals.find((item) => item.id === article?.journal_id) ?? data.journals[0];
