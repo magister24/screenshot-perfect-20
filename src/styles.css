@@ -324,3 +324,91 @@
     box-shadow: none !important;
   }
 }
+
+
+/* Luminous analysis state for AI peer review */
+.ai-review-trigger {
+  isolation: isolate;
+  border-color: hsl(190 95% 42%);
+  background: linear-gradient(105deg, hsl(213 86% 34%), hsl(190 92% 38%), hsl(263 75% 48%));
+  background-size: 220% 100%;
+  box-shadow: 0 0 0 1px hsl(190 95% 60% / .2), 0 0 20px hsl(190 95% 50% / .24);
+  transition: background-position .45s ease, box-shadow .3s ease, transform .3s ease;
+}
+.ai-review-trigger:hover:not(:disabled) {
+  background-position: 100% 0;
+  box-shadow: 0 0 0 1px hsl(190 95% 65% / .4), 0 0 28px hsl(190 95% 55% / .4);
+  transform: translateY(-1px);
+}
+.ai-review-trigger:disabled {
+  opacity: .82;
+  cursor: progress;
+}
+.ai-review-scanning {
+  animation: ai-review-glow 2.2s ease-in-out infinite;
+}
+.ai-review-scanning::before {
+  content: "";
+  position: absolute;
+  inset: -45% auto -45% -35%;
+  width: 28%;
+  transform: rotate(18deg);
+  background: linear-gradient(90deg, transparent, hsl(185 100% 75% / .22), transparent);
+  animation: ai-review-sweep 2.4s ease-in-out infinite;
+}
+.ai-review-orbit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .65;
+}
+.ai-review-orbit span {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: hsl(187 100% 75%);
+  box-shadow: 0 0 12px 3px hsl(187 100% 65% / .6);
+  animation: ai-review-float 3s ease-in-out infinite;
+}
+.ai-review-orbit span:nth-child(1) { top: 18%; right: 14%; }
+.ai-review-orbit span:nth-child(2) { top: 70%; right: 30%; animation-delay: -.9s; }
+.ai-review-orbit span:nth-child(3) { top: 38%; right: 5%; animation-delay: -1.7s; }
+.ai-review-sparkle { animation: ai-review-twinkle 1.4s ease-in-out infinite; }
+.ai-review-progress span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, hsl(185 100% 72%), white, hsl(185 100% 72%), transparent);
+  box-shadow: 0 0 12px hsl(185 100% 65% / .8);
+  animation: ai-review-progress 1.65s ease-in-out infinite;
+}
+@keyframes ai-review-glow {
+  0%, 100% { box-shadow: 0 0 18px hsl(190 95% 55% / .12); }
+  50% { box-shadow: 0 0 34px hsl(190 95% 55% / .3); }
+}
+@keyframes ai-review-sweep {
+  0% { left: -35%; opacity: 0; }
+  20% { opacity: 1; }
+  75%, 100% { left: 125%; opacity: 0; }
+}
+@keyframes ai-review-float {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: .35; }
+  50% { transform: translate3d(-8px, -7px, 0); opacity: 1; }
+}
+@keyframes ai-review-twinkle {
+  0%, 100% { opacity: .55; transform: scale(.88) rotate(-8deg); }
+  50% { opacity: 1; transform: scale(1.12) rotate(8deg); }
+}
+@keyframes ai-review-progress {
+  0% { transform: translateX(-115%); }
+  100% { transform: translateX(285%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-review-trigger, .ai-review-scanning, .ai-review-scanning::before,
+  .ai-review-orbit span, .ai-review-sparkle, .ai-review-progress span {
+    animation: none !important;
+    transition: none !important;
+  }
+}
