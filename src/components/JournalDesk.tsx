@@ -1244,11 +1244,6 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 </div>
               </div>
 
-              {activePage === "ai-settings" && (
-                <div className="mb-5 flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground">
-                  <Sparkles className="mt-0.5 size-4 shrink-0" />
-                </div>
-              )}
           {activePage === "payments" && data.invoices.length === 0 && (
                 <p className="mb-4 text-sm text-muted-foreground">Buat invoice terlebih dahulu sebelum mencatat pembayaran.</p>
               )}
