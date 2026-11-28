@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Journal } from "@/lib/journal-domain";
 import { addPersonnel, deletePersonnel, getPersonnel, getTeamMembers, setJournalSigner, setTeamMemberRole } from "@/lib/team-management.functions";
-import { Check, LoaderCircle, Plus, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { Check, LoaderCircle, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
 
 const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
@@ -141,8 +141,8 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const roleTabs: { value: Role | "all"; label: string }[] = [
     { value: "all", label: "Semua Peran" },
     { value: "reviewer", label: "Reviewer" },
-    { value: "finance", label: "Keuangan" },
     { value: "editor", label: "Journal Manager" },
+    { value: "finance", label: "Keuangan" },
     { value: "author", label: "Penulis" },
     { value: "admin", label: "Administrator" },
   ];
@@ -163,7 +163,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
-            <CardDescription>Kelola hak akses akun yang sudah terdaftar. Untuk membuat akun baru, gunakan undangan melalui pengaturan autentikasi Supabase/Lovable.</CardDescription>
+            <CardDescription>Kelola akun dan seluruh personel berdasarkan peran, termasuk Reviewer. Personel yang ditambahkan di sini tidak memerlukan akun login.</CardDescription>
           </div>
           <Button onClick={() => { setPersonnelName(""); setPersonnelRole("reviewer"); setAddDialogOpen(true); }}><Plus className="mr-2 size-4" />Tambah Personel</Button>
         </CardHeader>
@@ -242,20 +242,6 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
 
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2"><Users className="size-5 text-primary" /><CardTitle>Manajemen reviewer</CardTitle></div>
-          <CardDescription>Kelola daftar reviewer, afiliasi, bidang keahlian, dan identitas reviewer yang digunakan dalam penugasan serta tanda tangan QR.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-2xl font-semibold tabular-nums">{reviewerCount}</p>
-            <p className="text-xs text-muted-foreground">Data reviewer terdaftar</p>
-          </div>
-          <Button onClick={onManageReviewers}><Users className="mr-2 size-4" />Buka data reviewer</Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /><CardTitle>Penandatangan QR per jurnal</CardTitle></div>
           <CardDescription>Pilih pemegang peran resmi untuk dokumen baru. Nama penandatangan disimpan pada profil jurnal; dokumen yang sudah diterbitkan tetap mempertahankan nama penandatangan saat diterbitkan.</CardDescription>
         </CardHeader>
@@ -283,7 +269,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               </div>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">Reviewer tetap dikelola melalui menu Reviewer. Akun yang diberi peran Reviewer harus memiliki data pada daftar Reviewer agar dapat dipilih sebagai penandatangan laporan review.</p>
+          <p className="text-xs text-muted-foreground">Seluruh data Reviewer dikelola melalui tab Reviewer di atas. Tambahkan Reviewer melalui tombol Tambah Personel atau berikan peran Reviewer kepada akun login. Pengelolaan penugasan dan tanda tangan laporan tetap mengikuti data reviewer yang tersedia pada modul review.</p>
         </CardContent>
       </Card>
 
