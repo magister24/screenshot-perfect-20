@@ -11,7 +11,11 @@ async function requireAdmin(context: { supabase: any; userId: string }) {
     .eq("user_id", context.userId)
     .eq("role", "admin")
     .maybeSingle();
-  if (error || !data) throw new Error("Hanya administrator yang dapat mengelola peran pengguna.");
+  if (error) {
+    console.error("[Team management] Administrator role lookup failed:", error);
+    throw new Error("Pemeriksaan hak Administrator gagal. Periksa akses tabel user_roles dan kebijakan RLS.");
+  }
+  if (!data) throw new Error("Akun Anda belum memiliki peran Administrator (admin). Hubungi administrator utama untuk mengaktifkannya.");
 }
 
 export const getTeamMembers = createServerFn({ method: "GET" })
@@ -23,7 +27,14 @@ export const getTeamMembers = createServerFn({ method: "GET" })
       supabaseAdmin.from("profiles").select("user_id,full_name,email,affiliation,avatar_url,created_at").order("full_name"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
     ]);
-    if (profiles.error || roles.error) throw new Error("Daftar pengguna tidak dapat dimuat.");
+    if (profiles.error) {
+      console.error("[Team management] Profiles query failed:", profiles.error);
+      throw new Error("Data profil pengguna gagal dibaca. Periksa tabel profiles dan konfigurasi Supabase server.");
+    }
+    if (roles.error) {
+      console.error("[Team management] User roles query failed:", roles.error);
+      throw new Error("Data peran pengguna gagal dibaca. Periksa tabel user_roles dan konfigurasi Supabase server.");
+    }
     const roleMap = new Map<string, string[]>();
     for (const row of roles.data ?? []) {
       roleMap.set(row.user_id, [...(roleMap.get(row.user_id) ?? []), row.role]);
