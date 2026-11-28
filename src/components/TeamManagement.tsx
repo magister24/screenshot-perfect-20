@@ -18,7 +18,7 @@ const roleOptions = [
 
 type Role = typeof roleOptions[number]["value"];
 
-export function TeamManagement({ journals }: { journals: Journal[] }) {
+export function TeamManagement({ journals, reviewerCount, onManageReviewers }: { journals: Journal[]; reviewerCount: number; onManageReviewers: () => void }) {
   const queryClient = useQueryClient();
   const { data: members = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["team-members"],
@@ -124,6 +124,20 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
               </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2"><Users className="size-5 text-primary" /><CardTitle>Manajemen reviewer</CardTitle></div>
+          <CardDescription>Kelola daftar reviewer, afiliasi, bidang keahlian, dan identitas reviewer yang digunakan dalam penugasan serta tanda tangan QR.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-2xl font-semibold tabular-nums">{reviewerCount}</p>
+            <p className="text-xs text-muted-foreground">Data reviewer terdaftar</p>
+          </div>
+          <Button onClick={onManageReviewers}><Users className="mr-2 size-4" />Buka data reviewer</Button>
         </CardContent>
       </Card>
 
