@@ -1,0 +1,104 @@
+{
+  "source": "code-archive",
+  "archive": "IJM-main.zip",
+  "capabilities": [
+    {
+      "capability": "code",
+      "source": "React/Vite journal-management application",
+      "outcome": "migrate",
+      "status": "in_progress",
+      "next_action": "Rebuild the complete application in the existing TanStack Start project."
+    },
+    {
+      "capability": "schema",
+      "source": "supabase_schema.sql with 14 application tables, RLS, triggers, and storage bucket definitions",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Create equivalent Cloud schema with explicit grants and safe authenticated/public access policies."
+    },
+    {
+      "capability": "records",
+      "source": "The source server uses a local JSON database; no storage/database.json or record export is in the archive",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "After the preview, request sanitized JSON/CSV exports of application records; do not seed source records."
+    },
+    {
+      "capability": "auth identities",
+      "source": "users_profile and auth.users are described in the schema; no user export is attached and the UI has no real sign-in flow",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Build Cloud sign-in and first-login verification/password setup; request the user export after preview."
+    },
+    {
+      "capability": "authorization",
+      "source": "Source API routes have no auth checks; schema defines roles and authenticated-only policies",
+      "outcome": "migrate",
+      "status": "in_progress",
+      "next_action": "Replace public CRUD with authenticated access and role records held separately from profiles."
+    },
+    {
+      "capability": "uploaded file bytes",
+      "source": "Schema describes manuscripts, templates, signatures, watermarks, and backups; no file store is included",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Create secure Cloud storage areas; request existing file exports after preview."
+    },
+    {
+      "capability": "external providers",
+      "source": "AI provider settings/model discovery are present; GoogleGenAI is imported but unused and review/extraction outputs are simulated",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Preserve the provider configuration UI and report that the archive has no working AI invocation or credentials to verify."
+    },
+    {
+      "capability": "public endpoints",
+      "source": "Public /verify/:token page and /api/verify/:token endpoint; all other source API routes are also unauthenticated",
+      "outcome": "migrate",
+      "status": "in_progress",
+      "next_action": "Retain token-based document verification with narrowly scoped public reads; require sign-in for app operations."
+    },
+    {
+      "capability": "callbacks",
+      "source": "None detected",
+      "outcome": "none",
+      "status": "verified",
+      "next_action": "No callback migration required."
+    },
+    {
+      "capability": "webhooks",
+      "source": "None detected",
+      "outcome": "none",
+      "status": "verified",
+      "next_action": "No webhook migration required."
+    },
+    {
+      "capability": "schedules",
+      "source": "None detected",
+      "outcome": "none",
+      "status": "verified",
+      "next_action": "No schedule migration required."
+    },
+    {
+      "capability": "secrets",
+      "source": "No .env or non-empty provider credentials are included",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Do not request secrets unless a real retained provider integration is ready for live verification."
+    },
+    {
+      "capability": "cutover",
+      "source": "No source hosting URL or production deployment details are supplied",
+      "outcome": "pending",
+      "status": "pending",
+      "next_action": "Confirm the new preview and source data import before cutover."
+    },
+    {
+      "capability": "verification",
+      "source": "Imported source application",
+      "outcome": "verify",
+      "status": "pending",
+      "next_action": "Verify routes, sign-in, a full create/read/update/delete flow, public verification, storage, and data access boundaries."
+    }
+  ]
+}

@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Migration architecture
+- Keep journal data in Cloud with row-level access checks; allow public access only to token-scoped document verification and keep uploaded files private, because the imported API exposed all records without authentication.

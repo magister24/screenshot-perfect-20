@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795864272152,
+      "tag": "0000_migrate_journal_management_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795864363010,
+      "tag": "0001_record_invoice_payments_atomically",
+      "breakpoints": true
+    }
+  ]
+}

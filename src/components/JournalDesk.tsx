@@ -1,0 +1,1713 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+import {
+  Activity,
+  Archive,
+  ArrowUpRight,
+  Award,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ClipboardList,
+  Cpu,
+  CreditCard,
+  Database,
+  Download,
+  Eye,
+  FileCheck2,
+  FileText,
+  FolderArchive,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Pencil,
+  Plus,
+  QrCode,
+  Receipt,
+  Search,
+  Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json, TablesInsert } from "@/integrations/supabase/types";
+import {
+  calculateInvoicePayment,
+  DEFAULT_SETTINGS,
+  formatIdr,
+  getFirstAuthor,
+  type Article,
+  type Invoice,
+  type JournalWorkspaceData,
+} from "@/lib/journal-domain";
+import { cn } from "@/lib/utils";
+
+type PageKey =
+  | "dashboard"
+  | "articles"
+  | "ai-review"
+  | "loa"
+  | "invoices"
+  | "payments"
+  | "archive"
+  | "journals"
+  | "templates"
+  | "reviewers"
+  | "signatures"
+  | "ai-settings"
+  | "prompts"
+  | "ai-usage"
+  | "settings"
+  | "backup"
+  | "activity-logs"
+  | "recycle-bin";
+
+type DisplayRow = { id?: string; [key: string]: unknown };
+type FieldKind = "text" | "email" | "number" | "date" | "textarea" | "select";
+type FieldOption = { value: string; label: string };
+type FormField = {
+  key: string;
+  label: string;
+  kind?: FieldKind;
+  required?: boolean;
+  placeholder?: string;
+  options?: FieldOption[];
+};
+type Column = { key: string; label: string };
+type Notice = { kind: "success" | "error"; text: string };
+
+const NAV_GROUPS: { title: string; items: { id: PageKey; label: string; icon: LucideIcon }[] }[] = [
+  {
+    title: "RUANG REDAKSI",
+    items: [
+      { id: "dashboard", label: "Ringkasan", icon: LayoutDashboard },
+      { id: "articles", label: "Naskah artikel", icon: FileText },
+      { id: "ai-review", label: "Review sejawat", icon: Cpu },
+      { id: "loa", label: "Surat penerimaan", icon: Award },
+    ],
+  },
+  {
+    title: "KEUANGAN & ARSIP",
+    items: [
+      { id: "invoices", label: "Invoice APC", icon: Receipt },
+      { id: "payments", label: "Pembayaran", icon: CreditCard },
+      { id: "archive", label: "Arsip dokumen", icon: FolderArchive },
+    ],
+  },
+  {
+    title: "PENGELOLAAN JURNAL",
+    items: [
+      { id: "journals", label: "Jurnal", icon: BookOpen },
+      { id: "templates", label: "Template", icon: ClipboardList },
+      { id: "reviewers", label: "Reviewer", icon: Users },
+      { id: "signatures", label: "Tanda tangan QR", icon: QrCode },
+    ],
+  },
+  {
+    title: "SISTEM",
+    items: [
+      { id: "ai-settings", label: "Pengaturan AI", icon: SlidersHorizontal },
+      { id: "prompts", label: "Prompt", icon: Sparkles },
+      { id: "ai-usage", label: "Pemakaian AI", icon: Activity },
+      { id: "settings", label: "Pengaturan umum", icon: Settings2 },
+      { id: "backup", label: "Cadangan data", icon: Database },
+      { id: "activity-logs", label: "Riwayat aktivitas", icon: ShieldCheck },
+      { id: "recycle-bin", label: "Tempat sampah", icon: Trash2 },
+    ],
+  },
+];
+
+const PAGE_META: Record<PageKey, { title: string; description: string; columns: Column[]; canCreate?: boolean; canEdit?: boolean; canDelete?: boolean }> = {
+  dashboard: { title: "Ringkasan", description: "Ikhtisar alur editorial, surat penerimaan, dan pembayaran.", columns: [] },
+  articles: {
+    title: "Manajemen artikel",
+    description: "Naskah, penulis, metadata, dan versi berkas dalam satu daftar.",
+    columns: [
+      { key: "id", label: "ID naskah" },
+      { key: "title", label: "Judul artikel" },
+      { key: "author", label: "Penulis utama" },
+      { key: "submission_date", label: "Tanggal masuk" },
+      { key: "status", label: "Status" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  "ai-review": { title: "Review sejawat", description: "Siapkan draf review dan lihat riwayat penilaian.", columns: [] },
+  loa: {
+    title: "Letter of Acceptance",
+    description: "Terbitkan LoA dengan tautan verifikasi dokumen publik.",
+    columns: [
+      { key: "loa_number", label: "Nomor LoA" },
+      { key: "article_id", label: "ID artikel" },
+      { key: "title", label: "Judul artikel" },
+      { key: "authors_text", label: "Penulis" },
+      { key: "date", label: "Tanggal terbit" },
+      { key: "status", label: "Status" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  invoices: {
+    title: "Invoice APC",
+    description: "Kelola tagihan pemrosesan artikel dan status pelunasan.",
+    columns: [
+      { key: "invoice_number", label: "Nomor invoice" },
+      { key: "article_id", label: "ID artikel" },
+      { key: "bill_to", label: "Ditagihkan kepada" },
+      { key: "total_amount", label: "Total APC" },
+      { key: "remaining_amount", label: "Sisa tagihan" },
+      { key: "status", label: "Status" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  payments: {
+    title: "Pembayaran & kuitansi",
+    description: "Catat pembayaran dan perbarui saldo invoice secara bersamaan.",
+    columns: [
+      { key: "id", label: "ID pembayaran" },
+      { key: "invoice_id", label: "Invoice" },
+      { key: "sender_name", label: "Pengirim" },
+      { key: "date", label: "Tanggal" },
+      { key: "amount", label: "Nominal" },
+      { key: "status", label: "Status" },
+    ],
+    canCreate: true,
+  },
+  archive: {
+    title: "Arsip dokumen",
+    description: "Berkas naskah dan dokumen terkait yang tersimpan di ruang jurnal.",
+    columns: [
+      { key: "id", label: "ID artikel" },
+      { key: "title", label: "Judul" },
+      { key: "author", label: "Penulis" },
+      { key: "file_count", label: "Versi berkas" },
+      { key: "status", label: "Status" },
+    ],
+  },
+  journals: {
+    title: "Manajemen jurnal",
+    description: "Profil penerbit, identitas jurnal, dan nilai APC bawaan.",
+    columns: [
+      { key: "code", label: "Kode" },
+      { key: "name", label: "Nama jurnal" },
+      { key: "publisher", label: "Penerbit" },
+      { key: "email", label: "Email" },
+      { key: "default_apc", label: "APC bawaan" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  templates: {
+    title: "Template dokumen",
+    description: "Kelola template review, LoA, invoice, dan sertifikat.",
+    columns: [
+      { key: "name", label: "Nama template" },
+      { key: "type", label: "Jenis" },
+      { key: "filename", label: "Berkas" },
+      { key: "version", label: "Versi" },
+      { key: "active", label: "Aktif" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  reviewers: {
+    title: "Manajemen reviewer",
+    description: "Daftar mitra bestari, afiliasi, dan bidang keahlian.",
+    columns: [
+      { key: "name", label: "Nama reviewer" },
+      { key: "title", label: "Jabatan" },
+      { key: "affiliation", label: "Afiliasi" },
+      { key: "expertise", label: "Keahlian" },
+      { key: "email", label: "Email" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  signatures: {
+    title: "Penandatangan & QR",
+    description: "Kelola nama, jabatan, dan otorisasi penandatangan dokumen.",
+    columns: [
+      { key: "name", label: "Penandatangan" },
+      { key: "role", label: "Jabatan" },
+      { key: "affiliation", label: "Afiliasi" },
+      { key: "qr_mode", label: "Mode verifikasi" },
+      { key: "active", label: "Status" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  "ai-settings": {
+    title: "Konfigurasi AI",
+    description: "Simpan alamat layanan dan model yang digunakan oleh workspace.",
+    columns: [
+      { key: "name", label: "Penyedia" },
+      { key: "base_url", label: "Alamat layanan" },
+      { key: "selected_model", label: "Model" },
+      { key: "status", label: "Status" },
+    ],
+    canCreate: true,
+    canEdit: true,
+    canDelete: true,
+  },
+  prompts: { title: "Prompt review", description: "Contoh arahan editorial yang tersedia di arsip sumber.", columns: [] },
+  "ai-usage": {
+    title: "Pemakaian AI",
+    description: "Catatan token dan estimasi biaya yang tersimpan.",
+    columns: [
+      { key: "created_at", label: "Waktu" },
+      { key: "model_name", label: "Model" },
+      { key: "feature_used", label: "Fitur" },
+      { key: "total_tokens", label: "Token" },
+      { key: "estimated_cost_idr", label: "Estimasi biaya" },
+    ],
+  },
+  settings: {
+    title: "Pengaturan umum",
+    description: "Zona waktu, mata uang, identitas, dan pola penomoran dokumen.",
+    columns: [
+      { key: "key", label: "Bagian" },
+      { key: "value", label: "Nilai" },
+      { key: "updated_at", label: "Diperbarui" },
+    ],
+    canCreate: true,
+    canEdit: true,
+  },
+  backup: { title: "Cadangan & pemulihan", description: "Unduh data workspace atau pulihkan berkas cadangan JSON.", columns: [] },
+  "activity-logs": {
+    title: "Riwayat aktivitas",
+    description: "Perubahan yang tercatat selama pengelolaan jurnal.",
+    columns: [
+      { key: "timestamp", label: "Waktu" },
+      { key: "action", label: "Aktivitas" },
+      { key: "user_name", label: "Pengguna" },
+    ],
+  },
+  "recycle-bin": {
+    title: "Tempat sampah",
+    description: "Item yang dipindahkan ke tempat sampah akan muncul di sini.",
+    columns: [
+      { key: "entity_type", label: "Jenis data" },
+      { key: "entity_id", label: "ID data" },
+      { key: "deleted_at", label: "Dihapus pada" },
+    ],
+  },
+};
+
+function valueAsText(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (typeof value === "boolean") return value ? "Ya" : "Tidak";
+  if (Array.isArray(value)) return `${value.length} item`;
+  if (value && typeof value === "object") return "Data tersimpan";
+  return "—";
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function getRowId(row: DisplayRow): string {
+  const id = row["id"] ?? row["key"];
+  return typeof id === "string" ? id : "";
+}
+
+function settingsFromData(data: JournalWorkspaceData): typeof DEFAULT_SETTINGS {
+  const settingsRow = data.settings.find((setting) => setting.key === "general");
+  const value = settingsRow?.value;
+  if (!isObject(value)) return DEFAULT_SETTINGS;
+  return {
+    appName: typeof value["appName"] === "string" ? value["appName"] : DEFAULT_SETTINGS.appName,
+    appSubtitle: typeof value["appSubtitle"] === "string" ? value["appSubtitle"] : DEFAULT_SETTINGS.appSubtitle,
+    timezone: typeof value["timezone"] === "string" ? value["timezone"] : DEFAULT_SETTINGS.timezone,
+    currency: typeof value["currency"] === "string" ? value["currency"] : DEFAULT_SETTINGS.currency,
+    numberingFormatLoa: typeof value["numberingFormatLoa"] === "string" ? value["numberingFormatLoa"] : DEFAULT_SETTINGS.numberingFormatLoa,
+    numberingFormatInv: typeof value["numberingFormatInv"] === "string" ? value["numberingFormatInv"] : DEFAULT_SETTINGS.numberingFormatInv,
+    numberingFormatArt: typeof value["numberingFormatArt"] === "string" ? value["numberingFormatArt"] : DEFAULT_SETTINGS.numberingFormatArt,
+  };
+}
+
+function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
+  switch (page) {
+    case "articles":
+      return data.articles.map((article) => ({
+        ...article,
+        author: getFirstAuthor(article.authors).name || "—",
+      }));
+    case "loa":
+      return data.loaDocuments as unknown as DisplayRow[];
+    case "invoices":
+      return data.invoices as unknown as DisplayRow[];
+    case "payments":
+      return data.payments as unknown as DisplayRow[];
+    case "archive":
+      return data.articles.map((article) => ({
+        ...article,
+        author: getFirstAuthor(article.authors).name || "—",
+        file_count: Array.isArray(article.versions) ? article.versions.length : 0,
+      }));
+    case "journals":
+      return data.journals as unknown as DisplayRow[];
+    case "templates":
+      return data.templates as unknown as DisplayRow[];
+    case "reviewers":
+      return data.reviewers as unknown as DisplayRow[];
+    case "signatures":
+      return data.signatories as unknown as DisplayRow[];
+    case "ai-settings":
+      return data.aiProviders as unknown as DisplayRow[];
+    case "ai-usage":
+      return data.aiUsageLogs as unknown as DisplayRow[];
+    case "settings":
+      return data.settings as unknown as DisplayRow[];
+    case "activity-logs":
+      return data.auditLogs as unknown as DisplayRow[];
+    case "recycle-bin":
+      return data.recycleBin as unknown as DisplayRow[];
+    case "ai-review":
+      return data.reviews as unknown as DisplayRow[];
+    default:
+      return [];
+  }
+}
+
+function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
+  const articleOptions = data.articles.map((article) => ({ value: article.id, label: `${article.id} · ${article.title}` }));
+  const invoiceOptions = data.invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoice_number} · ${invoice.bill_to ?? "Penulis"}` }));
+  switch (page) {
+    case "articles":
+      return [
+        { key: "title", label: "Judul artikel", required: true, placeholder: "Judul lengkap naskah" },
+        { key: "author_name", label: "Nama penulis utama", required: true, placeholder: "Nama lengkap" },
+        { key: "author_email", label: "Email penulis", kind: "email", required: true, placeholder: "nama@institusi.ac.id" },
+        { key: "abstract", label: "Abstrak", kind: "textarea", placeholder: "Ringkasan penelitian" },
+        { key: "journal_id", label: "Jurnal tujuan", kind: "select", options: data.journals.map((journal) => ({ value: journal.id, label: `${journal.code} · ${journal.name}` })) },
+        { key: "status", label: "Status naskah", kind: "select", options: ["Submitted", "Under Review", "Revision", "Accepted", "Published", "Rejected"].map((value) => ({ value, label: value })) },
+      ];
+    case "journals":
+      return [
+        { key: "name", label: "Nama jurnal", required: true },
+        { key: "code", label: "Kode singkat", required: true, placeholder: "JHK" },
+        { key: "publisher", label: "Penerbit / institusi" },
+        { key: "email", label: "Email kontak", kind: "email" },
+        { key: "e_issn", label: "E-ISSN" },
+        { key: "p_issn", label: "P-ISSN" },
+        { key: "default_apc", label: "APC bawaan (IDR)", kind: "number", required: true },
+        { key: "manager_name", label: "Nama pengelola jurnal" },
+      ];
+    case "reviewers":
+      return [
+        { key: "name", label: "Nama lengkap", required: true },
+        { key: "email", label: "Email", kind: "email", required: true },
+        { key: "title", label: "Jabatan akademik" },
+        { key: "affiliation", label: "Afiliasi" },
+        { key: "expertise", label: "Bidang keahlian" },
+      ];
+    case "templates":
+      return [
+        { key: "name", label: "Nama template", required: true },
+        { key: "type", label: "Jenis template", kind: "select", required: true, options: ["review", "loa", "invoice", "certificate"].map((value) => ({ value, label: value.toUpperCase() })) },
+        { key: "version", label: "Versi", placeholder: "1.0" },
+      ];
+    case "loa":
+      return [
+        { key: "article_id", label: "Artikel tujuan", kind: "select", options: articleOptions },
+        { key: "loa_number", label: "Nomor LoA", placeholder: "Kosongkan untuk nomor otomatis" },
+      ];
+    case "invoices":
+      return [
+        { key: "article_id", label: "Artikel", kind: "select", options: articleOptions },
+        { key: "invoice_number", label: "Nomor invoice", placeholder: "Kosongkan untuk nomor otomatis" },
+        { key: "total_amount", label: "Nominal APC (IDR)", kind: "number", required: true },
+      ];
+    case "payments":
+      return [
+        { key: "invoice_id", label: "Invoice", kind: "select", required: true, options: invoiceOptions },
+        { key: "amount", label: "Nominal pembayaran (IDR)", kind: "number", required: true },
+        { key: "method", label: "Metode", placeholder: "Transfer bank" },
+        { key: "sender_name", label: "Nama pengirim", required: true },
+        { key: "ref_number", label: "Nomor referensi" },
+        { key: "notes", label: "Catatan", kind: "textarea" },
+      ];
+    case "signatures":
+      return [
+        { key: "name", label: "Nama penandatangan", required: true },
+        { key: "role", label: "Jabatan" },
+        { key: "affiliation", label: "Afiliasi" },
+      ];
+    case "ai-settings":
+      return [
+        { key: "name", label: "Nama penyedia", required: true },
+        { key: "base_url", label: "Alamat layanan", required: true, placeholder: "Alamat layanan AI" },
+        { key: "selected_model", label: "Nama model", required: true },
+        { key: "status", label: "Status", kind: "select", options: ["Active", "Inactive"].map((value) => ({ value, label: value })) },
+      ];
+    case "settings":
+      return [
+        { key: "appName", label: "Nama aplikasi", required: true },
+        { key: "appSubtitle", label: "Keterangan aplikasi" },
+        { key: "timezone", label: "Zona waktu", required: true },
+        { key: "currency", label: "Mata uang", required: true },
+        { key: "numberingFormatLoa", label: "Format nomor LoA" },
+        { key: "numberingFormatInv", label: "Format nomor invoice" },
+        { key: "numberingFormatArt", label: "Format ID artikel" },
+      ];
+    default:
+      return [];
+  }
+}
+
+function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayRow): Record<string, string> {
+  const settings = settingsFromData(data);
+  const values: Record<string, string> = {};
+  for (const field of fieldsForPage(page, data)) {
+    const raw = row?.[field.key];
+    values[field.key] = raw === null || raw === undefined ? "" : valueAsText(raw);
+  }
+
+  if (page === "articles") {
+    const authors = row?.["authors"];
+    const first = getFirstAuthor((authors ?? []) as Json);
+    values["author_name"] = first.name;
+    values["author_email"] = first.email;
+    values["status"] ||= "Submitted";
+  }
+  if (page === "journals") values["default_apc"] ||= "1500000";
+  if (page === "templates") {
+    values["type"] ||= "review";
+    values["version"] ||= "1.0";
+  }
+  if (page === "loa") values["article_id"] ||= data.articles[0]?.id ?? "none";
+  if (page === "invoices") {
+    values["article_id"] ||= data.articles[0]?.id ?? "none";
+    values["total_amount"] ||= String(data.journals[0]?.default_apc ?? 1500000);
+  }
+  if (page === "payments") {
+    values["invoice_id"] ||= data.invoices[0]?.id ?? "none";
+    const invoice = data.invoices.find((item) => item.id === values["invoice_id"]);
+    values["amount"] ||= String(invoice?.remaining_amount ?? 0);
+  }
+  if (page === "signatures") values["qr_mode"] = "dynamic";
+  if (page === "ai-settings") {
+    values["base_url"] ||= "https://generativelanguage.googleapis.com/v1beta";
+    values["selected_model"] ||= "gemini-2.5-flash";
+    values["status"] ||= "Inactive";
+  }
+  if (page === "settings") {
+    for (const key of Object.keys(settings)) values[key] ||= settings[key as keyof typeof settings];
+  }
+  return values;
+}
+
+function fieldsHaveFile(page: PageKey): boolean {
+  return page === "articles" || page === "templates";
+}
+
+function formatCell(key: string, value: unknown): React.ReactNode {
+  if (key === "total_amount" || key === "remaining_amount" || key === "default_apc" || key === "amount" || key === "estimated_cost_idr") {
+    return formatIdr(typeof value === "number" ? value : Number(value ?? 0));
+  }
+  if (key === "status") {
+    const status = valueAsText(value);
+    const tone = ["Paid", "Approved", "Published", "Verified", "Active"].includes(status)
+      ? "border-success/30 bg-success/10 text-success"
+      : ["Rejected", "Revoked", "Cancelled"].includes(status)
+        ? "border-destructive/30 bg-destructive/10 text-destructive"
+        : "border-warning/40 bg-warning/15 text-warning-foreground";
+    return <Badge variant="outline" className={cn("whitespace-nowrap", tone)}>{status}</Badge>;
+  }
+  if (key === "active") return value === true ? "Aktif" : "Nonaktif";
+  if (key === "created_at" || key === "updated_at" || key === "timestamp" || key === "deleted_at") {
+    const date = typeof value === "string" ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("id-ID") : "—";
+  }
+  return valueAsText(value);
+}
+
+function rowLabel(page: PageKey, row: DisplayRow): string {
+  if (page === "articles" || page === "archive") return valueAsText(row["title"]);
+  if (page === "loa") return valueAsText(row["loa_number"]);
+  if (page === "invoices") return valueAsText(row["invoice_number"]);
+  if (page === "journals") return valueAsText(row["name"]);
+  if (page === "templates") return valueAsText(row["name"]);
+  if (page === "reviewers" || page === "signatures") return valueAsText(row["name"]);
+  return getRowId(row);
+}
+
+function idFor(prefix: string): string {
+  const year = new Date().getFullYear();
+  return `${prefix}-${year}-${Date.now().toString().slice(-6)}`;
+}
+
+function safeFileName(name: string): string {
+  return name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120) || "document";
+}
+
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
+  const [activePage, setActivePage] = useState<PageKey>("dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRow, setEditingRow] = useState<DisplayRow | null>(null);
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DisplayRow | null>(null);
+  const [previewRow, setPreviewRow] = useState<DisplayRow | null>(null);
+  const [articleDetail, setArticleDetail] = useState<DisplayRow | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [reviewArticleId, setReviewArticleId] = useState(data.articles[0]?.id ?? "");
+  const [reviewerName, setReviewerName] = useState(data.reviewers[0]?.name ?? "");
+  const [reviewDepth, setReviewDepth] = useState("deep");
+  const [reviewLanguage, setReviewLanguage] = useState("id");
+  const [restoreInputValue, setRestoreInputValue] = useState("");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const pageMeta = PAGE_META[activePage];
+  const currentRows = useMemo(() => rowsForPage(activePage, data), [activePage, data]);
+  const filteredRows = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return currentRows;
+    return currentRows.filter((row) =>
+      Object.values(row).some((value) => valueAsText(value).toLocaleLowerCase().includes(term)),
+    );
+  }, [currentRows, search]);
+
+  const showNotice = (kind: Notice["kind"], text: string) => {
+    setNotice({ kind, text });
+    window.setTimeout(() => setNotice(null), 4200);
+  };
+
+  const refreshWorkspace = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["journal-workspace"] });
+  };
+
+  const writeAudit = async (action: string) => {
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await supabase.from("audit_logs").insert({
+      action,
+      user_id: userData.user?.id ?? null,
+      user_name: userData.user?.email ?? "Journal team member",
+    });
+    if (error) console.error("Activity record could not be saved.", error);
+  };
+
+  const openNew = (page: PageKey = activePage) => {
+    setActivePage(page);
+    setEditingRow(null);
+    setFormValues(initialValues(page, data));
+    setSelectedFile(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (row: DisplayRow) => {
+    setEditingRow(row);
+    setFormValues(initialValues(activePage, data, row));
+    setSelectedFile(null);
+    setFormOpen(true);
+  };
+
+  const closeForm = (open: boolean) => {
+    setFormOpen(open);
+    if (!open) {
+      setEditingRow(null);
+      setSelectedFile(null);
+    }
+  };
+
+  const uploadFile = async (bucket: "manuscripts" | "templates", id: string, file: File) => {
+    const path = `${id}/${Date.now()}-${safeFileName(file.name)}`;
+    const options = file.type ? { upsert: false, contentType: file.type } : { upsert: false };
+    const { error } = await supabase.storage.from(bucket).upload(path, file, options);
+    if (error) throw new Error("Berkas tidak dapat diunggah. Periksa format dan ukuran berkas.");
+    return path;
+  };
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    const value = (key: string) => formValues[key]?.trim() ?? "";
+    const rowId = editingRow ? getRowId(editingRow) : "";
+    try {
+      if (activePage === "articles") {
+        const id = rowId || idFor("ART");
+        let versions: Json = (editingRow?.["versions"] as Json | undefined) ?? [];
+        if (selectedFile) {
+          const storagePath = await uploadFile("manuscripts", id, selectedFile);
+          const existingVersions = Array.isArray(versions) ? versions : [];
+          versions = [
+            ...existingVersions,
+            {
+              filename: selectedFile.name,
+              storagePath,
+              uploadedAt: new Date().toISOString(),
+              sizeKb: Math.round(selectedFile.size / 1024),
+            },
+          ];
+        }
+        const authors: Json = [{ name: value("author_name"), email: value("author_email"), order: 1, corresponding: true }];
+        const payload = {
+          title: value("title"),
+          authors,
+          abstract: value("abstract") || null,
+          journal_id: value("journal_id") && value("journal_id") !== "none" ? value("journal_id") : null,
+          status: value("status") || "Submitted",
+          submission_date: typeof editingRow?.["submission_date"] === "string" ? editingRow["submission_date"] : new Date().toISOString().slice(0, 10),
+          versions,
+        };
+        if (editingRow) {
+          const { error } = await supabase.from("articles").update(payload).eq("id", id);
+          if (error) throw new Error("Artikel tidak dapat diperbarui.");
+        } else {
+          const { error } = await supabase.from("articles").insert({ id, ...payload });
+          if (error) throw new Error("Artikel tidak dapat disimpan.");
+        }
+      } else if (activePage === "journals") {
+        const payload = {
+          name: value("name"),
+          code: value("code").toUpperCase(),
+          short_name: value("code").toUpperCase(),
+          publisher: value("publisher") || null,
+          email: value("email") || null,
+          e_issn: value("e_issn") || null,
+          p_issn: value("p_issn") || null,
+          default_apc: Number(value("default_apc") || 0),
+          manager_name: value("manager_name") || null,
+        };
+        if (editingRow) {
+          const { error } = await supabase.from("journals").update(payload).eq("id", rowId);
+          if (error) throw new Error("Jurnal tidak dapat diperbarui. Periksa kode jurnal.");
+        } else {
+          const { error } = await supabase.from("journals").insert(payload);
+          if (error) throw new Error("Jurnal tidak dapat disimpan. Periksa kode jurnal.");
+        }
+      } else if (activePage === "reviewers") {
+        const payload = {
+          name: value("name"),
+          email: value("email"),
+          title: value("title") || null,
+          affiliation: value("affiliation") || null,
+          expertise: value("expertise") || null,
+          active: true,
+        };
+        const result = editingRow
+          ? await supabase.from("reviewers").update(payload).eq("id", rowId)
+          : await supabase.from("reviewers").insert(payload);
+        if (result.error) throw new Error("Data reviewer tidak dapat disimpan.");
+      } else if (activePage === "templates") {
+        const id = rowId || crypto.randomUUID();
+        let filePath = typeof editingRow?.["file_url"] === "string" ? editingRow["file_url"] : null;
+        if (selectedFile) filePath = await uploadFile("templates", id, selectedFile);
+        const payload = {
+          name: value("name"),
+          type: value("type") || "review",
+          version: value("version") || "1.0",
+          filename: selectedFile?.name ?? (typeof editingRow?.["filename"] === "string" ? editingRow["filename"] : null),
+          file_url: filePath,
+          active: true,
+        };
+        const result = editingRow
+          ? await supabase.from("templates").update(payload).eq("id", id)
+          : await supabase.from("templates").insert({ id, ...payload });
+        if (result.error) throw new Error("Template tidak dapat disimpan.");
+      } else if (activePage === "loa") {
+        const article = data.articles.find((item) => item.id === value("article_id"));
+        const id = rowId || idFor("LOA");
+        const sequence = String(data.loaDocuments.length + 1).padStart(3, "0");
+        const currentYear = new Date().getFullYear();
+        const payload = {
+          article_id: article?.id ?? null,
+          title: article?.title ?? "",
+          authors_text: article ? getFirstAuthor(article.authors).name : "",
+          journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
+          volume: article?.volume ?? data.journals[0]?.volume ?? null,
+          issue: article?.issue ?? data.journals[0]?.issue ?? null,
+          year: article?.year ?? String(currentYear),
+          date: new Date().toISOString().slice(0, 10),
+          loa_number: value("loa_number") || `${sequence}/LOA/${data.journals[0]?.code ?? "JRN"}/${currentYear}`,
+          verification_token: typeof editingRow?.["verification_token"] === "string" ? editingRow["verification_token"] : crypto.randomUUID(),
+          status: typeof editingRow?.["status"] === "string" ? editingRow["status"] : "Approved",
+        };
+        const result = editingRow
+          ? await supabase.from("loa_documents").update(payload).eq("id", id)
+          : await supabase.from("loa_documents").insert({ id, ...payload });
+        if (result.error) throw new Error("Surat LoA tidak dapat disimpan.");
+      } else if (activePage === "invoices") {
+        const article = data.articles.find((item) => item.id === value("article_id"));
+        const amount = Number(value("total_amount"));
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nominal APC harus lebih dari nol.");
+        const id = rowId || idFor("INV");
+        const currentYear = new Date().getFullYear();
+        const seq = String(data.invoices.length + 1).padStart(4, "0");
+        const dueDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+        const paidAmount = editingRow && typeof editingRow["paid_amount"] === "number" ? editingRow["paid_amount"] : 0;
+        const remainingAmount = Math.max(0, amount - paidAmount);
+        const payload = {
+          article_id: article?.id ?? null,
+          invoice_number: value("invoice_number") || `INV/${currentYear}/${seq}`,
+          bill_to: article ? getFirstAuthor(article.authors).name : "",
+          email: article ? getFirstAuthor(article.authors).email : null,
+          title: article?.title ?? "",
+          journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
+          issue_date: new Date().toISOString().slice(0, 10),
+          due_date: typeof editingRow?.["due_date"] === "string" ? editingRow["due_date"] : dueDate,
+          currency: "IDR",
+          items: [{ description: "Article Processing Charge (APC)", amount, qty: 1 }],
+          subtotal: amount,
+          total_amount: amount,
+          paid_amount: paidAmount,
+          remaining_amount: remainingAmount,
+          status: remainingAmount === 0 ? "Paid" : paidAmount > 0 ? "Partially Paid" : "Unpaid",
+        };
+        const result = editingRow
+          ? await supabase.from("invoices").update(payload).eq("id", id)
+          : await supabase.from("invoices").insert({ id, ...payload });
+        if (result.error) throw new Error("Invoice tidak dapat disimpan.");
+      } else if (activePage === "payments") {
+        const amount = Number(value("amount"));
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nominal pembayaran harus lebih dari nol.");
+        const { error } = await supabase.rpc("record_payment", {
+          _invoice_id: value("invoice_id"),
+          _amount: amount,
+          ...(value("method") ? { _method: value("method") } : {}),
+          ...(value("sender_name") ? { _sender_name: value("sender_name") } : {}),
+          ...(value("ref_number") ? { _ref_number: value("ref_number") } : {}),
+          ...(value("notes") ? { _notes: value("notes") } : {}),
+        });
+        if (error) throw new Error("Pembayaran tidak dapat dicatat. Periksa invoice dan nominalnya.");
+      } else if (activePage === "signatures") {
+        const payload = {
+          name: value("name"),
+          role: value("role") || null,
+          affiliation: value("affiliation") || null,
+          qr_mode: "dynamic",
+          active: true,
+        };
+        const result = editingRow
+          ? await supabase.from("signatories").update(payload).eq("id", rowId)
+          : await supabase.from("signatories").insert(payload);
+        if (result.error) throw new Error("Data penandatangan tidak dapat disimpan.");
+      } else if (activePage === "ai-settings") {
+        const payload = {
+          name: value("name"),
+          base_url: value("base_url"),
+          selected_model: value("selected_model"),
+          status: value("status") || "Inactive",
+          temperature: 0.3,
+        };
+        const result = editingRow
+          ? await supabase.from("ai_providers").update(payload).eq("id", rowId)
+          : await supabase.from("ai_providers").insert(payload);
+        if (result.error) throw new Error("Konfigurasi penyedia tidak dapat disimpan.");
+      } else if (activePage === "settings") {
+        const valueObject = {
+          appName: value("appName"),
+          appSubtitle: value("appSubtitle"),
+          timezone: value("timezone"),
+          currency: value("currency"),
+          numberingFormatLoa: value("numberingFormatLoa"),
+          numberingFormatInv: value("numberingFormatInv"),
+          numberingFormatArt: value("numberingFormatArt"),
+        };
+        const { error } = await supabase.from("system_settings").upsert({
+          key: "general",
+          value: valueObject,
+          updated_at: new Date().toISOString(),
+        });
+        if (error) throw new Error("Pengaturan tidak dapat disimpan.");
+      }
+
+      await writeAudit(`${editingRow ? "Memperbarui" : "Menambahkan"} ${pageMeta.title.toLocaleLowerCase()}`);
+      await refreshWorkspace();
+      closeForm(false);
+      showNotice("success", `${pageMeta.title} berhasil disimpan.`);
+    } catch (error) {
+      console.error("Journal record could not be saved.", error);
+      showNotice("error", error instanceof Error ? error.message : "Data tidak dapat disimpan. Coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const id = getRowId(deleteTarget);
+    setBusy(true);
+    try {
+      let error: { message: string } | null = null;
+      switch (activePage) {
+        case "articles":
+        case "archive":
+          ({ error } = await supabase.from("articles").delete().eq("id", id));
+          break;
+        case "loa":
+          ({ error } = await supabase.from("loa_documents").delete().eq("id", id));
+          break;
+        case "invoices":
+          ({ error } = await supabase.from("invoices").delete().eq("id", id));
+          break;
+        case "journals":
+          ({ error } = await supabase.from("journals").delete().eq("id", id));
+          break;
+        case "templates":
+          ({ error } = await supabase.from("templates").delete().eq("id", id));
+          break;
+        case "reviewers":
+          ({ error } = await supabase.from("reviewers").delete().eq("id", id));
+          break;
+        case "signatures":
+          ({ error } = await supabase.from("signatories").delete().eq("id", id));
+          break;
+        case "ai-settings":
+          ({ error } = await supabase.from("ai_providers").delete().eq("id", id));
+          break;
+        default:
+          break;
+      }
+      if (error) throw new Error("Data tidak dapat dihapus.");
+      await writeAudit(`Menghapus ${pageMeta.title.toLocaleLowerCase()}: ${rowLabel(activePage, deleteTarget)}`);
+      await refreshWorkspace();
+      setDeleteTarget(null);
+      showNotice("success", "Data berhasil dihapus.");
+    } catch (error) {
+      console.error("Journal record could not be deleted.", error);
+      showNotice("error", error instanceof Error ? error.message : "Data tidak dapat dihapus.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createReviewDraft = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const article = data.articles.find((item) => item.id === reviewArticleId);
+    if (!article) {
+      showNotice("error", "Tambahkan artikel terlebih dahulu untuk menyiapkan draf review.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("reviews").insert({
+        article_id: article.id,
+        reviewer_type: "reviewer_1",
+        reviewer_name: reviewerName || data.reviewers[0]?.name || "Reviewer",
+        depth: reviewDepth,
+        language: reviewLanguage,
+        status: "Draft sample",
+        items: [
+          { criterion: "Fokus dan kontribusi", option: "Perlu ditinjau", score: 0, comment: "Lengkapi penilaian setelah membaca naskah." },
+          { criterion: "Metodologi penelitian", option: "Perlu ditinjau", score: 0, comment: "Catatan ini merupakan kerangka, bukan hasil analisis AI." },
+        ],
+        strengths: [],
+        weaknesses: [],
+        general_comments: "Draf awal untuk dicatat dan dilengkapi oleh reviewer.",
+        final_recommendation: "Pending reviewer assessment",
+      });
+      if (error) throw new Error("Draf review tidak dapat disimpan.");
+      await writeAudit(`Menyiapkan draf review untuk ${article.id}`);
+      await refreshWorkspace();
+      showNotice("success", "Draf review berhasil dibuat.");
+    } catch (error) {
+      console.error("Review draft could not be saved.", error);
+      showNotice("error", error instanceof Error ? error.message : "Draf review tidak dapat disimpan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadBackup = async () => {
+    setBusy(true);
+    try {
+      const tables = [
+        "journals", "articles", "reviewers", "templates", "reviews", "loa_documents",
+        "invoices", "payments", "signatories", "ai_providers", "ai_usage_logs",
+        "system_settings", "audit_logs", "recycle_bin",
+      ] as const;
+      const entries = await Promise.all(tables.map(async (table) => {
+        const { data: rows, error } = await supabase.from(table).select("*");
+        if (error) throw new Error("Cadangan data tidak dapat dibuat.");
+        return [table, rows] as const;
+      }));
+      const content = JSON.stringify({ format: "legal-advice-jm-backup", version: 1, exportedAt: new Date().toISOString(), data: Object.fromEntries(entries) }, null, 2);
+      const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `legal-advice-jm-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showNotice("success", "Berkas cadangan berhasil diunduh.");
+    } catch (error) {
+      console.error("Backup could not be created.", error);
+      showNotice("error", "Berkas cadangan tidak dapat dibuat.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreBackup = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!isJsonRecord(parsed) || parsed["format"] !== "legal-advice-jm-backup" || !isJsonRecord(parsed["data"])) {
+        throw new Error("Format berkas cadangan tidak sesuai.");
+      }
+      const backupData = parsed["data"];
+      const order = [
+        "journals", "articles", "reviewers", "templates", "reviews", "loa_documents",
+        "invoices", "payments", "signatories", "ai_providers", "ai_usage_logs",
+        "system_settings", "audit_logs", "recycle_bin",
+      ] as const;
+      for (const table of order) {
+        const entries = backupData[table];
+        if (!Array.isArray(entries) || entries.length === 0) continue;
+        const rows = entries.filter(isJsonRecord);
+        let error: { message: string } | null = null;
+        switch (table) {
+          case "journals": ({ error } = await supabase.from("journals").upsert(rows as TablesInsert<"journals">[])); break;
+          case "articles": ({ error } = await supabase.from("articles").upsert(rows as TablesInsert<"articles">[])); break;
+          case "reviewers": ({ error } = await supabase.from("reviewers").upsert(rows as TablesInsert<"reviewers">[])); break;
+          case "templates": ({ error } = await supabase.from("templates").upsert(rows as TablesInsert<"templates">[])); break;
+          case "reviews": ({ error } = await supabase.from("reviews").upsert(rows as TablesInsert<"reviews">[])); break;
+          case "loa_documents": ({ error } = await supabase.from("loa_documents").upsert(rows as TablesInsert<"loa_documents">[])); break;
+          case "invoices": ({ error } = await supabase.from("invoices").upsert(rows as TablesInsert<"invoices">[])); break;
+          case "payments": ({ error } = await supabase.from("payments").upsert(rows as TablesInsert<"payments">[])); break;
+          case "signatories": ({ error } = await supabase.from("signatories").upsert(rows as TablesInsert<"signatories">[])); break;
+          case "ai_providers": ({ error } = await supabase.from("ai_providers").upsert(rows as TablesInsert<"ai_providers">[])); break;
+          case "ai_usage_logs": ({ error } = await supabase.from("ai_usage_logs").upsert(rows as TablesInsert<"ai_usage_logs">[])); break;
+          case "system_settings": ({ error } = await supabase.from("system_settings").upsert(rows as TablesInsert<"system_settings">[])); break;
+          case "audit_logs": ({ error } = await supabase.from("audit_logs").upsert(rows as TablesInsert<"audit_logs">[])); break;
+          case "recycle_bin": ({ error } = await supabase.from("recycle_bin").upsert(rows as TablesInsert<"recycle_bin">[])); break;
+        }
+        if (error) throw new Error(`Data ${table} tidak dapat dipulihkan.`);
+      }
+      setRestoreInputValue("");
+      await refreshWorkspace();
+      showNotice("success", "Pemulihan cadangan selesai.");
+    } catch (error) {
+      console.error("Backup could not be restored.", error);
+      showNotice("error", error instanceof Error ? error.message : "Berkas cadangan tidak dapat dipulihkan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      showNotice("error", "Sesi tidak dapat ditutup. Coba lagi.");
+      return;
+    }
+    await navigate({ to: "/", replace: true });
+  };
+
+  const activeArticle = articleDetail
+    ? data.articles.find((article) => article.id === getRowId(articleDetail))
+    : undefined;
+  const currentPaymentInvoice: Invoice | undefined = data.invoices.find((invoice) => invoice.id === formValues["invoice_id"]);
+  const previewPayment = currentPaymentInvoice && Number(formValues["amount"]) > 0
+    ? calculateInvoicePayment(currentPaymentInvoice.total_amount, currentPaymentInvoice.paid_amount, Number(formValues["amount"]))
+    : null;
+  const currentAuthor = activeArticle ? getFirstAuthor(activeArticle.authors) : null;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      {mobileNavOpen && (
+        <Button
+          type="button"
+          aria-label="Tutup menu"
+          variant="ghost"
+          className="fixed inset-0 z-30 block h-full w-full rounded-none bg-foreground/30 p-0 hover:bg-foreground/30 lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        ><span className="sr-only">Tutup menu</span></Button>
+      )}
+      <aside className={cn(
+        "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:translate-x-0",
+        mobileNavOpen ? "translate-x-0" : "-translate-x-full",
+      )}>
+        <div className="flex h-20 items-center gap-3 border-b border-sidebar-border px-5">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+            <BookOpen className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold">Legal Advice JM</p>
+            <p className="mt-0.5 truncate text-xs text-sidebar-foreground/70">JurnalDesk AI</p>
+          </div>
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Tutup menu" onClick={() => setMobileNavOpen(false)}>
+            <X />
+          </Button>
+        </div>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {NAV_GROUPS.map((group) => (
+            <section key={group.title}>
+              <p className="mb-2 px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/55">{group.title}</p>
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const selected = activePage === item.id;
+                  return (
+                    <Button
+                      key={item.id}
+                      variant="ghost"
+                      className={cn(
+                        "h-10 w-full justify-start rounded-md px-3 text-xs font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                        selected && "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
+                      )}
+                      onClick={() => { setActivePage(item.id); setSearch(""); setMobileNavOpen(false); }}
+                    >
+                      <Icon className="size-4" />
+                      <span className="truncate">{item.label}</span>
+                      {item.id === "articles" && data.articles.length > 0 && (
+                        <span className="ml-auto text-[10px] opacity-70">{data.articles.length}</span>
+                      )}
+                    </Button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </nav>
+        <div className="border-t border-sidebar-border px-5 py-4">
+          <div className="flex items-center gap-2 text-xs text-sidebar-foreground/75">
+            <span className="size-2 rounded-full bg-success" />
+            <span>Workspace terlindungi</span>
+          </div>
+          <p className="mt-2 text-[10px] text-sidebar-foreground/50">Akses data memerlukan akun yang terverifikasi.</p>
+        </div>
+      </aside>
+
+      <div className="min-h-screen lg:pl-72">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-7">
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Buka menu" onClick={() => setMobileNavOpen(true)}>
+            <Menu />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-sm font-semibold md:text-base">{pageMeta.title}</h1>
+            <p className="hidden text-xs text-muted-foreground sm:block">Legal Advice JM · JurnalDesk AI</p>
+          </div>
+          <div className="hidden w-64 items-center gap-2 rounded-md border bg-card px-3 md:flex">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Cari pada daftar"
+              placeholder="Cari pada daftar ini"
+              className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+            />
+          </div>
+          <div className="flex items-center gap-2 border-l pl-3">
+            <div className="hidden max-w-36 text-right sm:block">
+              <p className="truncate text-xs font-semibold">Editorial workspace</p>
+              <p className="text-[10px] text-muted-foreground">Akun terverifikasi</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={signOut} title="Keluar dari sesi">
+              <LogOut className="size-4" />
+              <span className="hidden sm:inline">Keluar</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 md:px-7 md:py-8">
+          {notice && (
+            <div className={cn(
+              "mb-5 flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm",
+              notice.kind === "success" ? "border-success/30 bg-success/10 text-success" : "border-destructive/30 bg-destructive/10 text-destructive",
+            )} role="status">
+              <span>{notice.text}</span>
+              <Button variant="ghost" size="icon" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}><X /></Button>
+            </div>
+          )}
+          {activePage === "dashboard" ? (
+            <Dashboard data={data} onCreate={() => openNew("articles")} onNavigate={setActivePage} />
+          ) : activePage === "ai-review" ? (
+            <ReviewWorkspace
+              data={data}
+              articleId={reviewArticleId}
+              setArticleId={setReviewArticleId}
+              reviewerName={reviewerName}
+              setReviewerName={setReviewerName}
+              depth={reviewDepth}
+              setDepth={setReviewDepth}
+              language={reviewLanguage}
+              setLanguage={setReviewLanguage}
+              busy={busy}
+              onSubmit={createReviewDraft}
+            />
+          ) : activePage === "backup" ? (
+            <BackupWorkspace
+              busy={busy}
+              restoreInputValue={restoreInputValue}
+              setRestoreInputValue={setRestoreInputValue}
+              onDownload={downloadBackup}
+              onRestore={restoreBackup}
+            />
+          ) : activePage === "prompts" ? (
+            <PromptWorkspace />
+          ) : (
+            <section>
+              <div className="mb-5 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+                <div className="max-w-2xl">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">Legal Advice JM</p>
+                  <h2 className="text-2xl font-bold">{pageMeta.title}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{pageMeta.description}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full items-center gap-2 rounded-md border bg-card px-3 md:hidden">
+                    <Search className="size-4 shrink-0 text-muted-foreground" />
+                    <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari pada daftar" placeholder="Cari pada daftar ini" className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" />
+                  </div>
+                  {pageMeta.canCreate && (
+                    <Button onClick={() => openNew()} disabled={activePage === "payments" && data.invoices.length === 0}>
+                      <Plus />
+                      {activePage === "payments" ? "Catat pembayaran" : activePage === "articles" ? "Tambah artikel" : `Tambah ${pageMeta.title.toLocaleLowerCase()}`}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {activePage === "ai-settings" && (
+                <div className="mb-5 flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground">
+                  <Sparkles className="mt-0.5 size-4 shrink-0" />
+                  <p>Arsip sumber menyimpan pengaturan penyedia, tetapi hasil review dan ekstraksi di sana masih berupa contoh. Tidak ada pemanggilan model AI aktif atau kunci penyedia di berkas yang dikirim.</p>
+                </div>
+              )}
+              {activePage === "payments" && data.invoices.length === 0 && (
+                <p className="mb-4 text-sm text-muted-foreground">Buat invoice terlebih dahulu sebelum mencatat pembayaran.</p>
+              )}
+
+              {activePage === "articles" && filteredRows.length > 0 && (
+                <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" />{filteredRows.length} naskah</div>
+              )}
+              <DataTable
+                columns={pageMeta.columns}
+                rows={filteredRows}
+                search={search}
+                page={activePage}
+                canEdit={pageMeta.canEdit === true}
+                canDelete={pageMeta.canDelete === true}
+                onEdit={openEdit}
+                onDelete={setDeleteTarget}
+                onPreview={setPreviewRow}
+                onArticleDetail={setArticleDetail}
+                {...(pageMeta.canCreate ? { onCreate: () => openNew() } : {})}
+              />
+            </section>
+          )}
+        </main>
+      </div>
+
+      <Dialog open={formOpen} onOpenChange={closeForm}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{editingRow ? `Ubah ${pageMeta.title.toLocaleLowerCase()}` : `Tambah ${pageMeta.title.toLocaleLowerCase()}`}</DialogTitle>
+            <DialogDescription>Isi data yang diperlukan untuk workspace jurnal.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {fieldsForPage(activePage, data).map((field) => (
+                <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
+                  <Label htmlFor={`field-${field.key}`} className="mb-1.5 block text-xs font-semibold">{field.label}</Label>
+                  {field.kind === "textarea" ? (
+                    <Textarea
+                      id={`field-${field.key}`}
+                      value={formValues[field.key] ?? ""}
+                      onChange={(event) => setFormValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                      placeholder={field.placeholder}
+                      required={field.required ?? false}
+                      rows={4}
+                    />
+                  ) : field.kind === "select" ? (
+                    <Select value={formValues[field.key] || "none"} onValueChange={(selected) => setFormValues((current) => ({ ...current, [field.key]: selected === "none" ? "" : selected }))}>
+                      <SelectTrigger id={`field-${field.key}`}><SelectValue placeholder="Pilih salah satu" /></SelectTrigger>
+                      <SelectContent>
+                        {!field.required && <SelectItem value="none">Tidak ditentukan</SelectItem>}
+                        {(field.options ?? []).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                        {(field.options ?? []).length === 0 && <SelectItem value="none">Belum tersedia</SelectItem>}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      id={`field-${field.key}`}
+                      type={field.kind ?? "text"}
+                      value={formValues[field.key] ?? ""}
+                      onChange={(event) => setFormValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                      placeholder={field.placeholder}
+                      required={field.required ?? false}
+                      min={field.kind === "number" ? 0 : undefined}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            {fieldsHaveFile(activePage) && (
+              <div>
+                <Label htmlFor="journal-upload" className="mb-1.5 block text-xs font-semibold">Berkas {activePage === "articles" ? "naskah" : "template"}</Label>
+                <Input
+                  id="journal-upload"
+                  type="file"
+                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
+              </div>
+            )}
+            {activePage === "payments" && previewPayment && (
+              <div className="rounded-md border bg-muted/50 p-3 text-sm">
+                <p className="font-semibold">Setelah pembayaran ini</p>
+                <p className="mt-1 text-muted-foreground">Dibayar {formatIdr(previewPayment.paidAmount)} · Sisa {formatIdr(previewPayment.remainingAmount)} · {previewPayment.status}</p>
+              </div>
+            )}
+            {activePage === "payments" && !currentPaymentInvoice && (
+              <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-foreground">Pilih invoice yang tersedia untuk mencatat pembayaran.</p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => closeForm(false)}>Batal</Button>
+              <Button type="submit" disabled={busy || (activePage === "payments" && !currentPaymentInvoice)}>
+                {busy ? "Menyimpan…" : editingRow ? "Simpan perubahan" : "Simpan"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus data ini?</AlertDialogTitle>
+            <AlertDialogDescription>Data “{deleteTarget ? rowLabel(activePage, deleteTarget) : ""}” akan dihapus dari workspace.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={(event) => { event.preventDefault(); void handleDelete(); }} disabled={busy} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {busy ? "Menghapus…" : "Hapus"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={Boolean(articleDetail)} onOpenChange={(open) => { if (!open) setArticleDetail(null); }}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{activeArticle?.title ?? "Rincian artikel"}</DialogTitle>
+            <DialogDescription>{activeArticle?.id} · {activeArticle?.status}</DialogDescription>
+          </DialogHeader>
+          {activeArticle && (
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <DetailValue label="Penulis" value={currentAuthor?.name || "—"} />
+                <DetailValue label="Email" value={currentAuthor?.email || "—"} />
+                <DetailValue label="Tanggal masuk" value={activeArticle.submission_date} />
+              </div>
+              <section className="border-t pt-4">
+                <h3 className="text-sm font-semibold">Abstrak</h3>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{activeArticle.abstract || "Belum ada abstrak."}</p>
+              </section>
+              <section className="border-t pt-4">
+                <h3 className="text-sm font-semibold">Versi berkas</h3>
+                {Array.isArray(activeArticle.versions) && activeArticle.versions.length > 0 ? (
+                  <ul className="mt-2 space-y-2">
+                    {activeArticle.versions.map((version, index) => {
+                      if (!isObject(version)) return null;
+                      return <li key={`${activeArticle.id}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"><span>{valueAsText(version["filename"])}</span><span className="text-xs text-muted-foreground">{valueAsText(version["sizeKb"])} KB</span></li>;
+                    })}
+                  </ul>
+                ) : <p className="mt-2 text-sm text-muted-foreground">Belum ada berkas naskah.</p>}
+              </section>
+              <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-foreground">
+                Metadata dan keluaran AI pada arsip sumber bersifat contoh; tidak ada pemanggilan model aktif yang dapat dijalankan dari berkas tersebut.
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(previewRow)} onOpenChange={(open) => { if (!open) setPreviewRow(null); }}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader className="no-print">
+            <DialogTitle>{activePage === "loa" ? "Pratinjau Letter of Acceptance" : "Pratinjau invoice APC"}</DialogTitle>
+            <DialogDescription>{valueAsText(previewRow?.[activePage === "loa" ? "loa_number" : "invoice_number"])}</DialogDescription>
+          </DialogHeader>
+          {previewRow && <DocumentPreview row={previewRow} page={activePage} />}
+          <div className="no-print flex flex-wrap justify-between gap-2 border-t pt-4">
+            {activePage === "loa" && typeof previewRow?.["verification_token"] === "string" && (
+              <a className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium text-primary hover:bg-muted" href={`/verify/${encodeURIComponent(previewRow["verification_token"])}`} target="_blank" rel="noreferrer">
+                <QrCode className="size-4" /> Tautan verifikasi
+              </a>
+            )}
+            <Button variant="outline" onClick={() => window.print()}><Download /> Cetak / simpan PDF</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function DetailValue({ label, value }: { label: string; value: string }) {
+  return <div><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium">{value}</p></div>;
+}
+
+function DataTable({
+  columns,
+  rows,
+  search,
+  page,
+  canEdit,
+  canDelete,
+  onEdit,
+  onDelete,
+  onPreview,
+  onArticleDetail,
+  onCreate,
+}: {
+  columns: Column[];
+  rows: DisplayRow[];
+  search: string;
+  page: PageKey;
+  canEdit: boolean;
+  canDelete: boolean;
+  onEdit: (row: DisplayRow) => void;
+  onDelete: (row: DisplayRow) => void;
+  onPreview: (row: DisplayRow) => void;
+  onArticleDetail: (row: DisplayRow) => void;
+  onCreate?: () => void;
+}) {
+  const hasActions = canEdit || canDelete || page === "articles" || page === "archive" || page === "loa" || page === "invoices";
+  if (rows.length === 0) {
+    return (
+      <div className="flex min-h-64 flex-col items-center justify-center border-y px-5 py-12 text-center">
+        <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><Archive className="size-5" /></div>
+        <h3 className="text-sm font-semibold">{search ? "Tidak ada hasil pencarian" : "Belum ada data"}</h3>
+        <p className="mt-1 max-w-md text-sm text-muted-foreground">
+          {search ? "Coba kata kunci lain." : "Tambahkan data pertama untuk memulai workspace ini. Arsip lama belum dimasukkan karena belum ada berkas data dari sumber."}
+        </p>
+        {!search && onCreate && <Button className="mt-4" onClick={onCreate}><Plus /> Tambah data</Button>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-md border bg-card">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <thead className="border-b bg-muted/70 text-xs text-muted-foreground">
+            <tr>
+              {columns.map((column) => <th key={column.key} className="px-4 py-3 font-semibold">{column.label}</th>)}
+              {hasActions && <th className="w-32 px-4 py-3 text-right font-semibold">Tindakan</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map((row, index) => {
+              const identity = getRowId(row) || `${page}-${index}`;
+              return (
+                <tr key={identity} className="align-middle transition-colors hover:bg-muted/40">
+                  {columns.map((column) => (
+                    <td key={column.key} className="max-w-[360px] px-4 py-3.5 text-sm">
+                      <span className={cn(column.key === "id" || column.key.includes("number") ? "font-mono text-xs font-semibold text-primary" : "text-foreground")}>
+                        {formatCell(column.key, row[column.key])}
+                      </span>
+                    </td>
+                  ))}
+                  {hasActions && (
+                    <td className="px-4 py-2 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {(page === "articles" || page === "archive") && (
+                          <Button variant="ghost" size="icon" title="Lihat rincian" aria-label="Lihat rincian" onClick={() => onArticleDetail(row)}><Eye /></Button>
+                        )}
+                        {(page === "loa" || page === "invoices") && (
+                          <Button variant="ghost" size="icon" title="Pratinjau dokumen" aria-label="Pratinjau dokumen" onClick={() => onPreview(row)}><FileCheck2 /></Button>
+                        )}
+                        {canEdit && <Button variant="ghost" size="icon" title="Ubah data" aria-label="Ubah data" onClick={() => onEdit(row)}><Pencil /></Button>}
+                        {canDelete && <Button variant="ghost" size="icon" title="Hapus data" aria-label="Hapus data" className="text-destructive hover:text-destructive" onClick={() => onDelete(row)}><Trash2 /></Button>}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({
+  data,
+  onCreate,
+  onNavigate,
+}: {
+  data: JournalWorkspaceData;
+  onCreate: () => void;
+  onNavigate: (page: PageKey) => void;
+}) {
+  const underReview = data.articles.filter((article) => article.status === "Under Review").length;
+  const accepted = data.articles.filter((article) => article.status === "Accepted" || article.status === "Published").length;
+  const paidTotal = data.payments.reduce((total, payment) => total + payment.amount, 0);
+  const openInvoices = data.invoices.filter((invoice) => invoice.status !== "Paid" && invoice.status !== "Cancelled").length;
+  const stats = [
+    { label: "Total naskah", value: data.articles.length, icon: FileText, foot: "Artikel terdaftar", page: "articles" as const },
+    { label: "Dalam review", value: underReview, icon: Cpu, foot: "Menunggu keputusan", page: "ai-review" as const },
+    { label: "Diterima / terbit", value: accepted, icon: Check, foot: "Tahap publikasi", page: "articles" as const },
+    { label: "Invoice terbuka", value: openInvoices, icon: Receipt, foot: "Menunggu pelunasan", page: "invoices" as const },
+  ];
+  const statuses = ["Submitted", "Under Review", "Revision", "Accepted", "Published", "Rejected"];
+  const maxStatus = Math.max(1, ...statuses.map((status) => data.articles.filter((article) => article.status === status).length));
+  const settings = settingsFromData(data);
+
+  return (
+    <div className="space-y-7">
+      <section className="relative overflow-hidden rounded-md bg-primary px-6 py-7 text-primary-foreground md:flex md:items-end md:justify-between md:px-8 md:py-9">
+        <div className="max-w-2xl">
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-primary-foreground/75"><ShieldCheck className="size-4" /> RUANG KERJA EDITORIAL</div>
+          <h2 className="text-2xl font-bold md:text-3xl">{settings.appName}</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-primary-foreground/80">{settings.appSubtitle}</p>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2 md:mt-0">
+          <Button variant="secondary" onClick={onCreate}><Plus /> Artikel baru</Button>
+          <Button variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => onNavigate("ai-review")}><Cpu /> Review</Button>
+        </div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <Button key={stat.label} type="button" variant="outline" onClick={() => onNavigate(stat.page)} className="group flex h-auto w-full flex-col items-stretch whitespace-normal rounded-md border bg-card p-4 text-left shadow-none transition hover:border-primary/40 hover:bg-card">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">{stat.label}</span>
+                <span className="flex size-9 items-center justify-center rounded-md bg-secondary text-secondary-foreground"><Icon className="size-4" /></span>
+              </div>
+              <p className="mt-3 text-2xl font-bold tabular-nums">{stat.value}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">{stat.foot}<ArrowUpRight className="size-3 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></p>
+            </Button>
+          );
+        })}
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+        <section className="rounded-md border bg-card">
+          <div className="flex items-end justify-between gap-3 border-b px-5 py-4">
+            <div><h3 className="text-sm font-semibold">Naskah terbaru</h3><p className="mt-1 text-xs text-muted-foreground">Daftar submission pada workspace saat ini</p></div>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("articles")}>Semua naskah <ArrowUpRight /></Button>
+          </div>
+          {data.articles.length === 0 ? (
+            <div className="flex min-h-52 flex-col items-center justify-center px-5 py-10 text-center">
+              <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><FileText className="size-5" /></div>
+              <p className="text-sm font-semibold">Belum ada naskah</p>
+              <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">Tambahkan artikel pertama untuk memulai proses review dan penerbitan.</p>
+              <Button size="sm" className="mt-4" onClick={onCreate}><Plus /> Tambah artikel</Button>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {data.articles.slice(0, 6).map((article) => (
+                <div key={article.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{article.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{article.id} · {getFirstAuthor(article.authors).name || "Penulis belum diisi"}</p>
+                  </div>
+                  <Badge variant="outline" className="whitespace-nowrap">{article.status}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-md border bg-card">
+          <div className="border-b px-5 py-4"><h3 className="text-sm font-semibold">Status editorial</h3><p className="mt-1 text-xs text-muted-foreground">Jumlah naskah per tahap</p></div>
+          <div className="space-y-4 px-5 py-5">
+            {statuses.map((status) => {
+              const count = data.articles.filter((article) => article.status === status).length;
+              return (
+                <div key={status}>
+                  <div className="mb-1.5 flex justify-between gap-2 text-xs"><span className="text-muted-foreground">{status}</span><span className="font-semibold tabular-nums">{count}</span></div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(count / maxStatus) * 100}%` }} /></div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mx-5 border-t py-4">
+            <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Pembayaran diterima</span><span className="font-semibold">{formatIdr(paidTotal)}</span></div>
+            <div className="mt-2 flex items-center justify-between text-xs"><span className="text-muted-foreground">Surat penerimaan</span><span className="font-semibold">{data.loaDocuments.length}</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function ReviewWorkspace({
+  data,
+  articleId,
+  setArticleId,
+  reviewerName,
+  setReviewerName,
+  depth,
+  setDepth,
+  language,
+  setLanguage,
+  busy,
+  onSubmit,
+}: {
+  data: JournalWorkspaceData;
+  articleId: string;
+  setArticleId: (value: string) => void;
+  reviewerName: string;
+  setReviewerName: (value: string) => void;
+  depth: string;
+  setDepth: (value: string) => void;
+  language: string;
+  setLanguage: (value: string) => void;
+  busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <div className="space-y-6">
+      <div className="border-b pb-5">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">REVIEW SEJAWAT</p>
+        <h2 className="text-2xl font-bold">Draf penilaian artikel</h2>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Arsip sumber membuat contoh keluaran, bukan panggilan ke model AI. Draf di sini diberi label jelas agar tidak disalahartikan sebagai analisis otomatis.</p>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
+        <section className="rounded-md border bg-card p-5">
+          <h3 className="text-sm font-semibold">Informasi review</h3>
+          <form onSubmit={onSubmit} className="mt-4 space-y-4">
+            <div><Label htmlFor="review-article" className="mb-1.5 block text-xs">Artikel</Label><Select value={articleId || "none"} onValueChange={(value) => setArticleId(value === "none" ? "" : value)}><SelectTrigger id="review-article"><SelectValue placeholder="Pilih artikel" /></SelectTrigger><SelectContent>{data.articles.length === 0 ? <SelectItem value="none">Belum ada artikel</SelectItem> : data.articles.map((article) => <SelectItem key={article.id} value={article.id}>{article.id} · {article.title}</SelectItem>)}</SelectContent></Select></div>
+            <div><Label htmlFor="reviewer-name" className="mb-1.5 block text-xs">Reviewer</Label><Select value={reviewerName || "none"} onValueChange={(value) => setReviewerName(value === "none" ? "" : value)}><SelectTrigger id="reviewer-name"><SelectValue placeholder="Pilih reviewer" /></SelectTrigger><SelectContent>{data.reviewers.length === 0 ? <SelectItem value="none">Reviewer belum terdaftar</SelectItem> : data.reviewers.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.name}>{reviewer.name}</SelectItem>)}</SelectContent></Select></div>
+            <div><Label htmlFor="review-depth" className="mb-1.5 block text-xs">Kedalaman</Label><Select value={depth} onValueChange={setDepth}><SelectTrigger id="review-depth"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">Ringkas</SelectItem><SelectItem value="moderate">Sedang</SelectItem><SelectItem value="deep">Mendalam</SelectItem></SelectContent></Select></div>
+            <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
+            <Button type="submit" disabled={busy || data.articles.length === 0} className="w-full"><Sparkles />{busy ? "Menyimpan draf…" : "Buat draf review"}</Button>
+          </form>
+        </section>
+        <section className="rounded-md border bg-card">
+          <div className="border-b px-5 py-4"><h3 className="text-sm font-semibold">Riwayat review</h3><p className="mt-1 text-xs text-muted-foreground">{data.reviews.length} catatan tersimpan</p></div>
+          {data.reviews.length === 0 ? <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div> : <div className="divide-y">{data.reviews.slice(0, 10).map((review) => <div key={review.id} className="flex flex-wrap justify-between gap-3 px-5 py-4"><div><p className="text-sm font-medium">{review.reviewer_name || "Reviewer"}</p><p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p></div><Badge variant="outline" className="h-fit">{review.status}</Badge></div>)}</div>}
+        </section>
+      </div>
+      <div className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-sm text-info-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Draf hanya menyimpan kerangka penilaian untuk dilengkapi reviewer. Kunci layanan AI tidak ditemukan pada arsip sumber.</p></div>
+    </div>
+  );
+}
+
+function BackupWorkspace({
+  busy,
+  restoreInputValue,
+  setRestoreInputValue,
+  onDownload,
+  onRestore,
+}: {
+  busy: boolean;
+  restoreInputValue: string;
+  setRestoreInputValue: (value: string) => void;
+  onDownload: () => void;
+  onRestore: (file: File | undefined) => void;
+}) {
+  return (
+    <div className="space-y-6">
+      <div className="border-b pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">DATA WORKSPACE</p><h2 className="text-2xl font-bold">Cadangkan dan pulihkan data</h2><p className="mt-1 text-sm text-muted-foreground">Berkas cadangan berisi data aplikasi, bukan file dokumen atau akun pengguna.</p></div>
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="rounded-md border bg-card p-5">
+          <div className="flex size-10 items-center justify-center rounded-md bg-secondary text-secondary-foreground"><Download className="size-5" /></div>
+          <h3 className="mt-4 text-sm font-semibold">Unduh cadangan</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Unduh data jurnal, artikel, review, tagihan, dan pengaturan dalam satu berkas JSON.</p>
+          <Button className="mt-5" onClick={onDownload} disabled={busy}><Download />{busy ? "Menyiapkan…" : "Unduh berkas JSON"}</Button>
+        </section>
+        <section className="rounded-md border bg-card p-5">
+          <div className="flex size-10 items-center justify-center rounded-md bg-accent text-accent-foreground"><Upload className="size-5" /></div>
+          <h3 className="mt-4 text-sm font-semibold">Pulihkan cadangan</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Pulihkan berkas JSON yang sebelumnya dibuat dari workspace ini. Data dengan ID sama akan diperbarui.</p>
+          <Label htmlFor="restore-backup" className="sr-only">Pilih berkas cadangan</Label>
+          <Input id="restore-backup" type="file" accept="application/json,.json" value={restoreInputValue} onChange={(event) => { setRestoreInputValue(event.target.value); onRestore(event.target.files?.[0]); }} className="mt-4" />
+          <p className="mt-2 text-xs text-warning-foreground">Pemulihan berjalan bertahap; unduh cadangan sebelum mengganti data.</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PromptWorkspace() {
+  return (
+    <div className="space-y-6">
+      <div className="border-b pb-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">OTOMATISASI</p><h2 className="text-2xl font-bold">Prompt review</h2><p className="mt-1 text-sm text-muted-foreground">Prompt contoh dari arsip sumber, tersedia sebagai referensi editorial.</p></div>
+      <section className="max-w-3xl border-y py-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Deep Peer Review Prompt</h3><Badge variant="outline">v1.2 · contoh</Badge></div>
+        <p className="mt-3 rounded-md bg-muted/60 p-4 font-mono text-sm leading-6 text-muted-foreground">Bertindaklah sebagai peer reviewer akademik ahli. Tinjau originalitas, novelty, metodologi, dan kontribusi ilmiah artikel. Berikan catatan yang dapat ditindaklanjuti dan rekomendasi editorial.</p>
+      </section>
+      <div className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Prompt ini belum terhubung ke pemanggilan model. Arsip sumber hanya menampilkan prompt dan menghasilkan contoh review.</p></div>
+    </div>
+  );
+}
+
+function DocumentPreview({ row, page }: { row: DisplayRow; page: PageKey }) {
+  const isLoa = page === "loa";
+  return (
+    <article className="print-document space-y-5 rounded-md border bg-card p-5 sm:p-8">
+      <div className="border-b-2 pb-4 text-center">
+        <p className="font-serif text-base font-bold uppercase">{valueAsText(row["journal_name"])}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Legal Advice JM · JurnalDesk AI</p>
+      </div>
+      <div className="text-center">
+        <h3 className="font-serif text-lg font-bold">{isLoa ? "LETTER OF ACCEPTANCE" : "INVOICE ARTICLE PROCESSING CHARGE"}</h3>
+        <p className="mt-1 font-mono text-sm font-semibold text-primary">{valueAsText(row[isLoa ? "loa_number" : "invoice_number"])}</p>
+      </div>
+      <div className="grid gap-4 border-y py-4 text-sm sm:grid-cols-2">
+        <DetailValue label={isLoa ? "ID artikel" : "Ditagihkan kepada"} value={valueAsText(row[isLoa ? "article_id" : "bill_to"])} />
+        <DetailValue label="Tanggal" value={valueAsText(row[isLoa ? "date" : "issue_date"])} />
+        <div className="sm:col-span-2"><DetailValue label="Judul artikel" value={valueAsText(row["title"])} /></div>
+        {!isLoa && <DetailValue label="Total APC" value={formatIdr(typeof row["total_amount"] === "number" ? row["total_amount"] : Number(row["total_amount"] ?? 0))} />}
+        <DetailValue label="Status" value={valueAsText(row["status"])} />
+      </div>
+      {isLoa && <div className="grid gap-4 pt-2 sm:grid-cols-2"><DetailValue label="Penulis" value={valueAsText(row["authors_text"])} /><DetailValue label="Penandatangan" value={valueAsText(row["signatory_name"])} /></div>}
+      {!isLoa && <p className="text-xs leading-5 text-muted-foreground">Rincian pembayaran dan status invoice mengikuti data yang tercatat pada workspace.</p>}
+    </article>
+  );
+}
