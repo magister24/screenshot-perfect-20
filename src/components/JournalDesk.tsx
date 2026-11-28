@@ -1,3 +1,5 @@
+import { activeReviewRubric, readReviewItems } from "@/lib/review-rubric";
+import { ReviewRatingTable } from "./ReviewRatingTable";
 import {
   invoiceTotal,
   ManualTemplateItemFields,
@@ -497,6 +499,11 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "name", label: "Nama template", required: true },
         { key: "type", label: "Jenis template", kind: "select", required: true, options: ["review", "loa", "invoice", "certificate"].map((value) => ({ value, label: value.toUpperCase() })) },
         { key: "version", label: "Versi", placeholder: "1.0" },
+        { key: "journal_id", label: "Jurnal (opsional)", kind: "select", options: data.journals.map((journal) => ({ value: journal.id, label: `${journal.code} · ${journal.name}` })) },
+        { key: "active", label: "Status template", kind: "select", required: true, options: [
+          { value: "active", label: "Aktif" },
+          { value: "inactive", label: "Nonaktif" },
+        ] },
       ];
     case "loa":
       return [
@@ -557,6 +564,7 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
   if (page === "templates") {
     values["type"] ||= "review";
     values["version"] ||= "1.0";
+    values["active"] = row?.["active"] === false ? "inactive" : "active";
     const stored = isObject(row?.["fields"]) ? row["fields"]["manualDocument"] : undefined;
     values["template_mode"] = isObject(stored) || !row?.["file_url"] ? "manual" : "upload";
     if (isObject(stored)) {
@@ -879,7 +887,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           version: value("version") || "1.0",
           filename: newFile?.name ?? (typeof editingRow?.["filename"] === "string" ? editingRow["filename"] : null),
           file_url: filePath,
-          active: true,
+          journal_id: value("journal_id") || null,
+          active: value("active") === "active",
         };
         const result = editingRow
           ? await supabase.from("templates").update(payload).eq("id", id)
@@ -1056,7 +1065,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     }
     setBusy(true);
     try {
-      const {feedback,usageNotice} = await draftFromProvider({data:{articleId:article.id, providerId,
+      const {feedback,items,usageNotice} = await draftFromProvider({data:{articleId:article.id, providerId,
         depth:reviewDepth as "light"|"moderate"|"deep",language:reviewLanguage as "id"|"en"}});
       const { error } = await supabase.from("reviews").insert({
         article_id: article.id,
@@ -1065,7 +1074,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         depth: reviewDepth,
         language: reviewLanguage,
         status: "Draft",
-        items: [],
+        items,
         strengths: [],
         weaknesses: [],
         general_comments: feedback,
@@ -1857,6 +1866,8 @@ function ReviewWorkspace({
   busy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const article = data.articles.find((item) => item.id === articleId);
+  const rubric = activeReviewRubric(data.templates, article?.journal_id ?? null);
   return (
     <div className="space-y-6">
       <div className="pb-5">
@@ -1874,6 +1885,12 @@ function ReviewWorkspace({
               {data.aiProviders.filter(p=>p.status==="Active").map(p=><option key={p.id} value={p.id}>{p.name} · {p.selected_model}</option>)}
             </select>
             <div><Label htmlFor="review-article" className="mb-1.5 block text-xs">Artikel</Label><Select value={articleId || "none"} onValueChange={(value) => setArticleId(value === "none" ? "" : value)}><SelectTrigger id="review-article"><SelectValue placeholder="Pilih artikel" /></SelectTrigger><SelectContent>{data.articles.length === 0 ? <SelectItem value="none">Belum ada artikel</SelectItem> : data.articles.map((article) => <SelectItem key={article.id} value={article.id}>{article.id} · {article.title}</SelectItem>)}</SelectContent></Select></div>
+            <details className="rounded-md border p-3 text-sm">
+              <summary className="cursor-pointer">Template aktif: {rubric.name} · {rubric.questions.length} pertanyaan</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5">
+                {rubric.questions.map((question, index) => <li key={index}>{question}</li>)}
+              </ol>
+            </details>
             <div><Label htmlFor="reviewer-name" className="mb-1.5 block text-xs">Reviewer</Label><Select value={reviewerName || "none"} onValueChange={(value) => setReviewerName(value === "none" ? "" : value)}><SelectTrigger id="reviewer-name"><SelectValue placeholder="Pilih reviewer" /></SelectTrigger><SelectContent>{data.reviewers.length === 0 ? <SelectItem value="none">Reviewer belum terdaftar</SelectItem> : data.reviewers.map((reviewer) => <SelectItem key={reviewer.id} value={reviewer.name}>{reviewer.name}</SelectItem>)}</SelectContent></Select></div>
             <div><Label htmlFor="review-depth" className="mb-1.5 block text-xs">Kedalaman</Label><Select value={depth} onValueChange={setDepth}><SelectTrigger id="review-depth"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">Ringkas</SelectItem><SelectItem value="moderate">Sedang</SelectItem><SelectItem value="deep">Mendalam</SelectItem></SelectContent></Select></div>
             <div><Label htmlFor="review-language" className="mb-1.5 block text-xs">Bahasa</Label><Select value={language} onValueChange={setLanguage}><SelectTrigger id="review-language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">Bahasa Indonesia</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select></div>
@@ -1884,7 +1901,28 @@ function ReviewWorkspace({
         </section>
         <section className="rounded-md border bg-card">
           <div className="px-5 py-4"><h3 className="text-sm font-semibold">Riwayat review</h3><p className="mt-1 text-xs text-muted-foreground">{data.reviews.length} catatan tersimpan</p></div>
-          {data.reviews.length === 0 ? <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div> : <div className="divide-y">{data.reviews.slice(0, 10).map((review) => <div key={review.id} className="flex flex-wrap justify-between gap-3 px-5 py-4"><div><p className="text-sm font-medium">{review.reviewer_name || "Belum ditugaskan"}</p><p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p></div><Badge variant="outline" className="h-fit">{review.status}</Badge><p className="w-full whitespace-pre-wrap text-sm">{review.general_comments}</p></div>)}</div>}
+          {data.reviews.length === 0 ? (
+            <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">Belum ada draf review tersimpan.</div>
+          ) : (
+            <div className="divide-y">
+              {data.reviews.slice(0, 10).map((review) => {
+                const items = readReviewItems(review.items);
+                return (
+                  <div key={review.id} className="space-y-3 px-5 py-4">
+                    <div className="flex flex-wrap justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium">{review.reviewer_name || "Belum ditugaskan"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{review.article_id || "Tanpa artikel"} · {review.depth} · {review.language.toUpperCase()}</p>
+                      </div>
+                      <Badge variant="outline" className="h-fit">{review.status}</Badge>
+                    </div>
+                    {items.length > 0 && <ReviewRatingTable rows={items} />}
+                    <p className="whitespace-pre-wrap text-sm">{review.general_comments}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
       <div className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-sm text-info-foreground"><Sparkles className="mt-0.5 size-4 shrink-0" /><p>Reviewer perlu membaca naskah lengkap sebelum menyetujui hasil penilaian.</p></div>

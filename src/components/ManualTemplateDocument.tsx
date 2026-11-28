@@ -1,3 +1,4 @@
+import { ReviewRatingTable } from "./ReviewRatingTable";
 import { useRef, type CSSProperties } from "react";
 import { formatIdr } from "@/lib/journal-domain";
 import { invoiceSubtotal, invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
@@ -143,19 +144,7 @@ export function ManualTemplateDocument({
             <h4 style={{ fontWeight: 700 }}>
               {type === "review" ? "Pertanyaan review" : "Poin konfirmasi LoA"}
             </h4>
-            <ol style={{ listStyle: "decimal", paddingLeft: "1.5rem" }}>
-              {questions.map((question, index) => (
-                <li
-                  key={index}
-                  style={{ marginBottom: "0.75rem", breakInside: "avoid", whiteSpace: "pre-wrap" }}
-                >
-                  {question || "Pertanyaan"}
-                  <p style={{ borderBottom: "1px solid #aaa", paddingBottom: "0.25rem" }}>
-                    Jawaban:
-                  </p>
-                </li>
-              ))}
-            </ol>
+            <ReviewRatingTable rows={questions.map((question) => ({ question }))} />
           </section>
         )}
         {type === "invoice" && (

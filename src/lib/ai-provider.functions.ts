@@ -1,3 +1,4 @@
+import { activeReviewRubric, parseScoredReview, reviewRatings } from "./review-rubric";
 import { reviewPrompt } from "./review-prompt";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -99,11 +100,18 @@ export const draftFromProvider = createServerFn({ method: "POST" })
       .single();
     const { data: article } = await context.supabase
       .from("articles")
-      .select("title,abstract")
+      .select("title,abstract,journal_id")
       .eq("id", data.articleId)
       .single();
     if (!provider || !article?.abstract?.trim())
       throw new Error("Pilih penyedia aktif dan artikel yang memiliki abstrak.");
+    const { data: templates, error: templateError } = await context.supabase
+      .from("templates")
+      .select("id,type,name,active,fields,journal_id,created_at")
+      .eq("type", "review")
+      .eq("active", true);
+    if (templateError) throw new Error("Template review aktif tidak dapat dibaca.");
+    const { questions } = activeReviewRubric(templates ?? [], article.journal_id);
     const base = api.providerBase(provider.base_url);
     const key = await api.readKey(provider.id, base);
     const result = await api.providerRequest(base, key, "chat/completions", {
@@ -111,11 +119,24 @@ export const draftFromProvider = createServerFn({ method: "POST" })
       messages: [
         {
           role: "system",
-          content: reviewPrompt(data.language, data.depth),
+          content: [
+            reviewPrompt(data.language, data.depth),
+            "Balas hanya dengan objek JSON yang mempunyai kunci summary dan items.",
+            'Format: {"summary":"ringkasan","items":[{"number":1,"rating":"Baik","note":"alasan"}]}.',
+            "Isi satu item untuk setiap nomor pertanyaan. Gunakan tepat satu label berikut: " +
+              reviewRatings.join(", ") +
+              ".",
+            "Jika abstrak tidak memberikan bukti yang cukup, pilih Cukup dan jelaskan informasi apa yang belum tersedia.",
+            "Pertahankan label rating dalam bahasa Indonesia. Gunakan bahasa yang diminta untuk ringkasan dan keterangan.",
+          ].join("\n"),
         },
         {
           role: "user",
-          content: JSON.stringify({ title: article.title, abstract: article.abstract }),
+          content: JSON.stringify({
+            title: article.title,
+            abstract: article.abstract,
+            questions: questions.map((question, index) => ({ number: index + 1, question })),
+          }),
         },
       ],
     });
@@ -146,7 +167,10 @@ export const draftFromProvider = createServerFn({ method: "POST" })
     } else {
       usageNotice = "Penyedia tidak melaporkan jumlah token.";
     }
-    return { feedback: parsed.data.choices[0]!.message.content, usageNotice };
+    return {
+      ...parseScoredReview(parsed.data.choices[0]!.message.content, questions),
+      usageNotice,
+    };
   });
 
 export const deleteProvider = createServerFn({ method: "POST" })

@@ -30,7 +30,7 @@ describe("Template dokumen manual", () => {
   });
 });
 
-it("menampilkan pertanyaan tersimpan dan ruang jawaban pada template LoA", () => {
+it("menampilkan pertanyaan tersimpan dan kolom penilaian pada template LoA", () => {
   const { getByText, queryByText } = render(
     <ManualTemplateDocument
       type="loa"
@@ -39,7 +39,10 @@ it("menampilkan pertanyaan tersimpan dan ruang jawaban pada template LoA", () =>
     />,
   );
   expect(getByText(/Apakah penulis sudah menyetujui edisi/)).toBeInTheDocument();
-  expect(getByText("Jawaban:")).toBeInTheDocument();
+  expect(getByText("Sangat Baik")).toBeInTheDocument();
+  expect(getByText("Baik")).toBeInTheDocument();
+  expect(getByText("Cukup")).toBeInTheDocument();
+  expect(getByText("Keterangan")).toBeInTheDocument();
   expect(queryByText(/jadwal terbit sudah dikonfirmasi/)).not.toBeInTheDocument();
 });
 

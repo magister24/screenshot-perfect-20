@@ -1,3 +1,4 @@
+import { defaultReviewQuestions } from "@/lib/review-rubric";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,10 +17,7 @@ export type ManualTemplateItems = {
 };
 
 const defaultQuestions: Record<string, string[]> = {
-  review: [
-    "Apakah tujuan dan kontribusi naskah dijelaskan dengan jelas?",
-    "Apakah metode dan pembahasan mendukung kesimpulan?",
-  ],
+  review: defaultReviewQuestions,
   loa: [
     "Apakah judul dan nama penulis sudah sesuai dengan naskah yang diterima?",
     "Apakah informasi edisi dan jadwal terbit sudah dikonfirmasi?",
