@@ -656,7 +656,7 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
 }
 
 function fieldsHaveFile(page: PageKey): boolean {
-  return page === "articles" || page === "templates";
+  return page === "articles" || page === "templates" || page === "journals";
 }
 
 function formatCell(key: string, value: unknown): React.ReactNode {
@@ -873,6 +873,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           if (error) throw new Error("Artikel tidak dapat disimpan.");
         }
       } else if (activePage === "journals") {
+        const journalId = rowId || crypto.randomUUID();
+        if (selectedFile && (!["image/png", "image/jpeg", "image/webp"].includes(selectedFile.type) || selectedFile.size > 2 * 1024 * 1024)) {
+          throw new Error("Logo harus berupa PNG, JPG, atau WebP dengan ukuran maksimal 2 MB.");
+        }
         const payload = {
           name: value("name"),
           code: value("code").toUpperCase(),
@@ -890,11 +894,19 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           bank_info: value("bank_info") || null,
         };
         if (editingRow) {
-          const { error } = await supabase.from("journals").update(payload).eq("id", rowId);
+          const { error } = await supabase.from("journals").update(payload).eq("id", journalId);
           if (error) throw new Error("Jurnal tidak dapat diperbarui. Periksa kode jurnal.");
         } else {
-          const { error } = await supabase.from("journals").insert(payload);
+          const { error } = await supabase.from("journals").insert({ id: journalId, ...payload });
           if (error) throw new Error("Jurnal tidak dapat disimpan. Periksa kode jurnal.");
+        }
+        if (selectedFile) {
+          const storagePath = await uploadFile("templates", `journal-logos/${journalId}`, selectedFile);
+          const { error } = await supabase.from("system_settings").upsert({
+            key: `journal_logo:${journalId}`,
+            value: { storagePath, filename: selectedFile.name, updatedAt: new Date().toISOString() },
+          });
+          if (error) throw new Error("Logo jurnal sudah diunggah, tetapi referensinya tidak dapat disimpan.");
         }
       } else if (activePage === "reviewers") {
         const payload = {
@@ -1661,14 +1673,16 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             {fieldsHaveFile(activePage) && (
               <div>
                 <Label htmlFor="journal-upload" className="mb-1.5 block text-xs font-semibold">{activePage === "articles" ? "Berkas naskah"
+                  : activePage === "journals" ? "Logo kop jurnal (opsional)"
                   : formValues["template_mode"] === "manual" ? "PDF acuan asli (opsional)" : "Berkas template"}</Label>
                 <Input
                   id="journal-upload"
                   type="file"
-                  accept={activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : formValues["template_mode"] === "manual" ? ".pdf,application/pdf" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+                  accept={activePage === "journals" ? "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" : activePage === "articles" ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : formValues["template_mode"] === "manual" ? ".pdf,application/pdf" : ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
                   onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>
+                {activePage === "journals" && <p className="mt-1 text-xs text-muted-foreground">Unggah logo PNG, JPG, atau WebP maksimal 2 MB. Setiap jurnal memiliki logo kop masing-masing.</p>}
+                {activePage !== "journals" && <p className="mt-1 text-xs text-muted-foreground">Berkas disimpan secara privat dan hanya dapat diakses akun yang masuk.</p>}
               </div>
             )}
             {activePage === "templates" && typeof editingRow?.["file_url"] === "string" && (
