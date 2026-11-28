@@ -13,7 +13,7 @@ const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
   { value: "reviewer", label: "Reviewer", detail: "Dapat ditugaskan untuk review dan tanda tangan laporan review" },
   { value: "finance", label: "Keuangan", detail: "Penanggung jawab tanda tangan invoice" },
-  { value: "author", label: "Penulis", detail: "Akses sebagai penulis" },
+  { value: "auditor", label: "Auditor", detail: "Melakukan pemeriksaan dan audit internal jurnal" },
   { value: "admin", label: "Administrator", detail: "Akses penuh pengelolaan sistem" },
 ] as const;
 
@@ -31,7 +31,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const [notice, setNotice] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [personnelName, setPersonnelName] = useState("");
-  const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "author">("reviewer");
+  const [personnelRole, setPersonnelRole] = useState<"reviewer" | "editor" | "finance" | "auditor">("reviewer");
   const { data: personnel = [], isLoading: personnelLoading } = useQuery({
     queryKey: ["team-personnel"],
     queryFn: () => getPersonnel(),
@@ -144,7 +144,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     { value: "reviewer", label: "Reviewer" },
     { value: "editor", label: "Journal Manager" },
     { value: "finance", label: "Keuangan" },
-    { value: "author", label: "Penulis" },
+    { value: "auditor", label: "Auditor" },
     { value: "admin", label: "Administrator" },
   ];
   // The tabs intentionally combine login accounts and manually added non-login personnel.
@@ -295,7 +295,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                   <SelectItem value="reviewer">Reviewer</SelectItem>
                   <SelectItem value="editor">Journal Manager</SelectItem>
                   <SelectItem value="finance">Finance</SelectItem>
-                  <SelectItem value="author">Author</SelectItem>
+                  <SelectItem value="auditor">Auditor</SelectItem>
                 </SelectContent>
               </Select>
             </div>
