@@ -87,6 +87,8 @@ export const draftFromProvider = createServerFn({ method: "POST" })
       language: z.enum(["id", "en"]),
       depth: z.enum(["light", "moderate", "deep"]),
       providerId: z.string().uuid(),
+      reviewerRole: z.enum(["reviewer_1", "reviewer_2"]),
+      reviewerName: z.string().trim(),
     }),
   )
   .handler(async ({ context, data }) => {
@@ -167,10 +169,23 @@ export const draftFromProvider = createServerFn({ method: "POST" })
     } else {
       usageNotice = "Penyedia tidak melaporkan jumlah token.";
     }
-    return {
-      ...parseScoredReview(parsed.data.choices[0]!.message.content, questions),
-      usageNotice,
-    };
+    const review = parseScoredReview(parsed.data.choices[0]!.message.content, questions);
+    const { error: saveError } = await context.supabase.from("reviews").insert({
+      article_id: data.articleId,
+      reviewer_type: data.reviewerRole,
+      reviewer_name: data.reviewerName || null,
+      depth: data.depth,
+      language: data.language,
+      status: "Draft",
+      items: review.items,
+      strengths: [],
+      weaknesses: [],
+      general_comments: review.feedback,
+      final_recommendation: "Pending reviewer assessment",
+    });
+    if (saveError)
+      throw new Error("Penilaian AI lengkap, tetapi draf review tidak dapat disimpan.");
+    return { itemCount: review.items.length, usageNotice };
   });
 
 export const deleteProvider = createServerFn({ method: "POST" })

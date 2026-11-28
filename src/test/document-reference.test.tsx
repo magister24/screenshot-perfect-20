@@ -82,3 +82,21 @@ it("memilih PDF aktif khusus jurnal sebelum acuan global", () => {
   expect(activePdfReference(templates, "loa", "a")?.path).toBe("a.pdf");
   expect(activePdfReference(templates, "loa", "b")?.path).toBe("global.pdf");
 });
+
+it("dapat membuka penilaian terisi terlebih dahulu sambil tetap menyediakan PDF acuan", () => {
+  render(
+    <DocumentReferencePreview
+      reference={{ path: "private/review.pdf", filename: "review.pdf" }}
+      defaultView="document"
+    >
+      <p>Penilaian lengkap</p>
+    </DocumentReferencePreview>,
+  );
+  expect(screen.getByText("Penilaian lengkap")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Dokumen terisi" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "PDF acuan asli" })).toBeInTheDocument();
+  expect(screen.queryByTitle("review.pdf")).not.toBeInTheDocument();
+});

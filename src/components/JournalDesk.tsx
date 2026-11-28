@@ -1109,25 +1109,19 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     }
     setBusy(true);
     try {
-      const {feedback,items,usageNotice} = await draftFromProvider({data:{articleId:article.id, providerId,
-        depth:reviewDepth as "light"|"moderate"|"deep",language:reviewLanguage as "id"|"en"}});
-      const { error } = await supabase.from("reviews").insert({
-        article_id: article.id,
-        reviewer_type: reviewerRole,
-        reviewer_name: reviewerName || null,
-        depth: reviewDepth,
-        language: reviewLanguage,
-        status: "Draft",
-        items,
-        strengths: [],
-        weaknesses: [],
-        general_comments: feedback,
-        final_recommendation: "Pending reviewer assessment",
+      const { itemCount, usageNotice } = await draftFromProvider({
+        data: {
+          articleId: article.id,
+          providerId,
+          depth: reviewDepth as "light" | "moderate" | "deep",
+          language: reviewLanguage as "id" | "en",
+          reviewerRole,
+          reviewerName,
+        },
       });
-      if (error) throw new Error("Draf review tidak dapat disimpan.");
       await writeAudit(`Menyiapkan draf review untuk ${article.id}`);
       await refreshWorkspace();
-      showNotice("success", ["Draf review berhasil dibuat.",usageNotice].filter(Boolean).join(" "));
+      showNotice("success", [`Draf tersimpan. ${itemCount} pertanyaan sudah diberi nilai dan keterangan.`, usageNotice].filter(Boolean).join(" "));
     } catch (error) {
       console.error("Review draft could not be saved.", error);
       showNotice("error", error instanceof Error ? error.message : "Draf review tidak dapat disimpan.");
@@ -1689,7 +1683,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
             />
           ) : activePage === "ai-review" ? (
-            <DocumentReferencePreview key={getRowId(previewRow)}
+            <DocumentReferencePreview key={getRowId(previewRow)} defaultView="document"
               reference={activePdfReference(data.templates, "review", reviewExportArticle?.journal_id ?? null)}>
             <DocumentQrExport
               key={getRowId(previewRow)}

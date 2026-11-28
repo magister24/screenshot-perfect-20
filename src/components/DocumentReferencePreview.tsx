@@ -37,12 +37,14 @@ export function DocumentReferencePreview({
   reference,
   children,
   documentLabel = "Dokumen terisi",
+  defaultView = "reference",
 }: {
   reference: PdfReference | undefined;
   children: ReactNode;
   documentLabel?: string;
+  defaultView?: "reference" | "document";
 }) {
-  const [showOriginal, setShowOriginal] = useState(true);
+  const [showOriginal, setShowOriginal] = useState(defaultView === "reference");
   if (!reference) return children;
   return (
     <>
