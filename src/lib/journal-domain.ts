@@ -105,6 +105,25 @@ export function getFirstAuthor(authors: Json): { name: string; email: string; af
   };
 }
 
+export function readArticleAuthors(authors: unknown) {
+  if (!Array.isArray(authors)) return [];
+  return authors.flatMap((author) => {
+    if (!author || typeof author !== "object" || Array.isArray(author)) return [];
+    const source = author as Record<string, Json | undefined>;
+    return [{
+      name: typeof source["name"] === "string" ? source["name"] : "",
+      email: typeof source["email"] === "string" ? source["email"] : "",
+      affiliation: typeof source["affiliation"] === "string" ? source["affiliation"] : "",
+      corresponding: source["corresponding"] === true,
+      source,
+    }];
+  });
+}
+
+export function getCorrespondingAuthor(authors: Json) {
+  return readArticleAuthors(authors).find((author) => author.corresponding) ?? getFirstAuthor(authors);
+}
+
 export function formatIdr(value: number | null | undefined): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",

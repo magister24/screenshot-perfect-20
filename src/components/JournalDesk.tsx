@@ -1,3 +1,4 @@
+import { ArticleAuthorFields, authorDrafts, type AuthorDraft } from "./ArticleAuthorFields";
 import {
   defaultTemplateTypes,
   ManualTemplateDocument,
@@ -89,6 +90,8 @@ import {
   DEFAULT_SETTINGS,
   formatIdr,
   getFirstAuthor,
+  getCorrespondingAuthor,
+  readArticleAuthors,
   signatoryFromReviewer,
   type Article,
   type Invoice,
@@ -461,8 +464,6 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
     case "articles":
       return [
         { key: "title", label: "Judul artikel", required: true, placeholder: "Judul lengkap naskah" },
-        { key: "author_name", label: "Nama penulis utama", required: true, placeholder: "Nama lengkap" },
-        { key: "author_email", label: "Email penulis", kind: "email", required: true, placeholder: "nama@institusi.ac.id" },
         { key: "abstract", label: "Abstrak", kind: "textarea", placeholder: "Ringkasan penelitian" },
         { key: "journal_id", label: "Jurnal tujuan", kind: "select", options: data.journals.map((journal) => ({ value: journal.id, label: `${journal.code} · ${journal.name}` })) },
         { key: "status", label: "Status naskah", kind: "select", options: ["Submitted", "Under Review", "Revision", "Accepted", "Published", "Rejected"].map((value) => ({ value, label: value })) },
@@ -545,10 +546,6 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
   }
 
   if (page === "articles") {
-    const authors = row?.["authors"];
-    const first = getFirstAuthor((authors ?? []) as Json);
-    values["author_name"] = first.name;
-    values["author_email"] = first.email;
     values["status"] ||= "Submitted";
   }
   if (page === "journals") values["default_apc"] ||= "1500000";
@@ -650,6 +647,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<DisplayRow | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [authors, setAuthors] = useState<AuthorDraft[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DisplayRow | null>(null);
@@ -698,6 +696,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     setActivePage(page);
     setEditingRow(null);
     setFormValues(initialValues(page, data));
+    if (page === "articles") setAuthors(authorDrafts(undefined));
     setSelectedFile(null);
     setFormOpen(true);
   };
@@ -705,6 +704,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const openEdit = (row: DisplayRow) => {
     setEditingRow(row["builtin"] ? null : row);
     setFormValues(initialValues(activePage, data, row));
+    if (activePage === "articles") setAuthors(authorDrafts(row["authors"]));
     setSelectedFile(null);
     setFormOpen(true);
   };
@@ -751,6 +751,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     const rowId = editingRow ? getRowId(editingRow) : "";
     try {
       if (activePage === "articles") {
+        if (!authors.length || authors.some((author) => !author.name.trim()))
+          throw new Error("Isi nama lengkap setiap penulis.");
+        if (authors.filter((author) => author.corresponding).length !== 1 ||
+          !authors.find((author) => author.corresponding)?.email.trim())
+          throw new Error("Pilih satu penulis korespondensi dan isi emailnya.");
         const id = rowId || idFor("ART");
         let versions: Json = (editingRow?.["versions"] as Json | undefined) ?? [];
         if (selectedFile) {
@@ -766,10 +771,17 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             },
           ];
         }
-        const authors: Json = [{ name: value("author_name"), email: value("author_email"), order: 1, corresponding: true }];
+        const savedAuthors: Json = authors.map((author, index) => ({
+          ...author.source,
+          name: author.name.trim(),
+          email: author.email.trim(),
+          affiliation: author.affiliation.trim(),
+          order: index + 1,
+          corresponding: author.corresponding,
+        }));
         const payload = {
           title: value("title"),
-          authors,
+          authors: savedAuthors,
           abstract: value("abstract") || null,
           journal_id: value("journal_id") && value("journal_id") !== "none" ? value("journal_id") : null,
           status: value("status") || "Submitted",
@@ -855,7 +867,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           article_id: article?.id ?? null,
           reviewer_id: reviewer.id,
           title: article?.title ?? "",
-          authors_text: article ? getFirstAuthor(article.authors).name : "",
+          authors_text: article ? readArticleAuthors(article.authors).map((author) => author.name).filter(Boolean).join(", ") : "",
           journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
           volume: article?.volume ?? data.journals[0]?.volume ?? null,
           issue: article?.issue ?? data.journals[0]?.issue ?? null,
@@ -884,8 +896,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         const payload = {
           article_id: article?.id ?? null,
           invoice_number: value("invoice_number") || `INV/${currentYear}/${seq}`,
-          bill_to: article ? getFirstAuthor(article.authors).name : "",
-          email: article ? getFirstAuthor(article.authors).email : null,
+          bill_to: article ? getCorrespondingAuthor(article.authors).name : "",
+          email: article ? getCorrespondingAuthor(article.authors).email : null,
           title: article?.title ?? "",
           journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
           issue_date: new Date().toISOString().slice(0, 10),
@@ -1136,7 +1148,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
   const previewPayment = currentPaymentInvoice && Number(formValues["amount"]) > 0
     ? calculateInvoicePayment(currentPaymentInvoice.total_amount, currentPaymentInvoice.paid_amount, Number(formValues["amount"]))
     : null;
-  const currentAuthor = activeArticle ? getFirstAuthor(activeArticle.authors) : null;
+  const currentAuthors = readArticleAuthors(activeArticle?.authors);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -1327,7 +1339,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DialogDescription>Isi data yang diperlukan untuk workspace jurnal.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
-            {(activePage === "ai-settings" || activePage === "templates") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
+            {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
               {fieldsForPage(activePage, data).map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
@@ -1373,6 +1385,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 onBase={base=>setFormValues(current=>({...current,base_url:base,selected_model:""}))}
                 onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
             </div>
+            {activePage === "articles" && <ArticleAuthorFields authors={authors} onChange={setAuthors} />}
             {activePage === "templates" && (
               <div className="space-y-4">
                 <div>
@@ -1481,11 +1494,23 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           </DialogHeader>
           {activeArticle && (
             <div className="space-y-5">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <DetailValue label="Penulis" value={currentAuthor?.name || "—"} />
-                <DetailValue label="Email" value={currentAuthor?.email || "—"} />
-                <DetailValue label="Tanggal masuk" value={activeArticle.submission_date} />
-              </div>
+              <DetailValue label="Tanggal masuk" value={activeArticle.submission_date} />
+              <section>
+                <h3 className="text-sm font-semibold">Penulis</h3>
+                {currentAuthors.length ? (
+                  <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm">
+                    {currentAuthors.map((author, index) => (
+                      <li key={index}>
+                        <span className="font-medium">{author.name || "—"}</span>
+                        {author.corresponding && <span className="ml-2 text-xs text-primary">Penulis korespondensi</span>}
+                        {(author.email || author.affiliation) && (
+                          <p className="text-muted-foreground">{[author.email, author.affiliation].filter(Boolean).join(" · ")}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="text-sm text-muted-foreground">Belum ada penulis.</p>}
+              </section>
               <section className="border-t pt-4">
                 <h3 className="text-sm font-semibold">Abstrak</h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{activeArticle.abstract || "Belum ada abstrak."}</p>
