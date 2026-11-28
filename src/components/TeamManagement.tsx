@@ -146,9 +146,16 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     { value: "author", label: "Penulis" },
     { value: "admin", label: "Administrator" },
   ];
+  // The tabs intentionally combine login accounts and manually added non-login personnel.
+  // Keep their source identity so account role controls are never shown for personnel records.
   const filteredMembers = activeRoleTab === "all"
     ? members
     : members.filter((member) => member.roles.includes(activeRoleTab));
+  const filteredPersonnel = activeRoleTab === "all"
+    ? personnel
+    : personnel.filter((person) => person.role === activeRoleTab);
+  const countForTab = (role: Role | "all") =>
+    (role === "all" ? members.length + personnel.length : members.filter((member) => member.roles.includes(role)).length + personnel.filter((person) => person.role === role).length);
 
   return (
     <div className="space-y-6">
@@ -161,10 +168,11 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
           <Button onClick={() => { setPersonnelName(""); setPersonnelRole("reviewer"); setAddDialogOpen(true); }}><Plus className="mr-2 size-4" />Tambah Personel</Button>
         </CardHeader>
         <CardContent className="space-y-4">
+          {personnelLoading && <p className="text-xs text-muted-foreground">Memuat data personel…</p>}
           {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Filter peran pengguna">
             {roleTabs.map((tab) => {
-              const count = tab.value === "all" ? members.length : members.filter((member) => member.roles.includes(tab.value)).length;
+              const count = countForTab(tab.value);
               const active = activeRoleTab === tab.value;
               return (
                 <button
@@ -181,37 +189,54 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               );
             })}
           </div>
-          {members.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun terdaftar.</p> : filteredMembers.length === 0 ? <div className="rounded-lg border border-dashed px-4 py-8 text-center"><p className="font-medium">Belum ada pengguna dengan peran ini</p><p className="mt-1 text-sm text-muted-foreground">Tambahkan peran melalui daftar pengguna atau pilih tab lainnya.</p></div> : filteredMembers.map((member) => (
-            <div key={member.user_id} className="rounded-lg border p-4">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <div className="min-w-0">
-                  <p className="font-semibold">{member.full_name || "Tanpa nama"}</p>
-                  <p className="break-all text-xs text-muted-foreground">{member.email}</p>
-                  {member.affiliation && <p className="mt-1 text-xs text-muted-foreground">{member.affiliation}</p>}
+          {members.length + personnel.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada akun atau personel terdaftar.</p> : filteredMembers.length + filteredPersonnel.length === 0 ? <div className="rounded-lg border border-dashed px-4 py-8 text-center"><p className="font-medium">Belum ada data untuk peran ini</p><p className="mt-1 text-sm text-muted-foreground">Tambahkan akun atau personel dengan peran ini.</p></div> : (
+            <>
+              {filteredMembers.map((member) => (
+                <div key={member.user_id} className="rounded-lg border p-4">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{member.full_name || "Tanpa nama"}</p>
+                      <p className="break-all text-xs text-muted-foreground">{member.email}</p>
+                      {member.affiliation && <p className="mt-1 text-xs text-muted-foreground">{member.affiliation}</p>}
+                      <Badge variant="outline" className="mt-2">Akun login</Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {member.roles.map((role) => {
+                        const option = roleOptions.find((item) => item.value === role);
+                        return <Badge key={role} variant="secondary">{option?.label ?? role}</Badge>;
+                      })}
+                      {member.roles.length === 0 && <Badge variant="outline">Belum ada peran</Badge>}
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {roleOptions.map((role) => {
+                      const active = member.roles.includes(role.value);
+                      const key = member.user_id + role.value;
+                      return (
+                        <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
+                          disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
+                          {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
+                          {active ? "Hapus " : "Tambah "}{role.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {member.roles.map((role) => {
-                    const option = roleOptions.find((item) => item.value === role);
-                    return <Badge key={role} variant="secondary">{option?.label ?? role}</Badge>;
-                  })}
-                  {member.roles.length === 0 && <Badge variant="outline">Belum ada peran</Badge>}
+              ))}
+              {filteredPersonnel.map((person) => (
+                <div key={person.id} className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="font-semibold">{person.fullName}</p>
+                    <Badge variant="secondary" className="mt-1">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge>
+                    <div><Badge variant="outline" className="mt-2">Personel non-login</Badge></div>
+                  </div>
+                  <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
+                    {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}Hapus personel
+                  </Button>
                 </div>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {roleOptions.map((role) => {
-                  const active = member.roles.includes(role.value);
-                  const key = member.user_id + role.value;
-                  return (
-                    <Button key={role.value} type="button" size="sm" variant={active ? "default" : "outline"}
-                      disabled={busyKey !== ""} onClick={() => void changeRole(member.user_id, role.value, !active)}>
-                      {busyKey === key ? <LoaderCircle className="size-3 animate-spin" /> : active ? <Check className="size-3" /> : null}
-                      {active ? "Hapus " : "Tambah "}{role.label}
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+              ))}
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -259,21 +284,6 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
             </div>
           ))}
           <p className="text-xs text-muted-foreground">Reviewer tetap dikelola melalui menu Reviewer. Akun yang diberi peran Reviewer harus memiliki data pada daftar Reviewer agar dapat dipilih sebagai penandatangan laporan review.</p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Daftar personel</CardTitle>
-          <CardDescription>Catatan personel non-akun untuk kebutuhan penugasan dan administrasi. Data ini tidak membuat akun login atau memberikan hak akses sistem.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {personnelLoading ? <p className="text-sm text-muted-foreground">Memuat personel…</p> : personnel.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada personel tambahan.</p> : personnel.map((person) => (
-            <div key={person.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="font-medium">{person.fullName}</p><Badge variant="secondary">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge></div>
-              <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}><Trash2 className="mr-2 size-4" />Hapus</Button>
-            </div>
-          ))}
         </CardContent>
       </Card>
 
