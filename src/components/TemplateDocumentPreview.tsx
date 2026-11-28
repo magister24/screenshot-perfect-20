@@ -2,15 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { JournalLetterhead } from "./JournalLetterhead";
+import type { JournalWorkspaceData } from "@/lib/journal-domain";
 
 export function TemplateDocumentPreview({
   path,
   filename,
   file,
+  journal,
+  settings = [],
 }: {
   path: string;
   filename: string;
   file?: File;
+  journal?: JournalWorkspaceData["journals"][number];
+  settings?: JournalWorkspaceData["settings"];
 }) {
   const pages = useRef<HTMLDivElement>(null);
   const [fileUrl, setFileUrl] = useState("");
@@ -69,6 +75,7 @@ export function TemplateDocumentPreview({
 
   return (
     <>
+      <JournalLetterhead journal={journal} settings={settings} />
       {error && (
         <p role="alert" className="no-print text-sm text-destructive">
           {error}
