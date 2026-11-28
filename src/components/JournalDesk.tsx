@@ -2332,8 +2332,8 @@ function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: Journa
         authors={authors.map((author) => author.name).filter(Boolean).join("; ")}
         authorDetails={authors.map((author) => ({ name: author.name, affiliation: author.affiliation }))}
         affiliations={affiliations.join("; ")}
-        volume={valueAsText(row["volume"]) || valueAsText(article?.volume) || valueAsText(journalRecord?.volume)}
-        issue={valueAsText(row["issue"]) || valueAsText(article?.issue) || valueAsText(journalRecord?.issue)}
+        volume={valueAsText(row["volume"]) || valueAsText(article?.volume) || ""}
+        issue={valueAsText(row["issue"]) || valueAsText(article?.issue) || ""}
         doi={doi}
         revoked={row["status"] === "Revoked"}
       />
