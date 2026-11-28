@@ -56,7 +56,7 @@ function SignInPage() {
   return (
     <main className="min-h-screen bg-background">
       <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
-        <section className="relative hidden overflow-hidden editorial-cover text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-10 xl:px-16">
+        <section className="relative hidden overflow-hidden editorial-login text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-10 xl:px-16">
           <div className="flex items-center gap-3">
             <div className="flex size-11 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground"><BookOpen className="size-5" /></div>
             <div><p className="text-sm font-bold">Legal Advice JM</p><p className="text-xs text-sidebar-foreground/65">JurnalDesk AI</p></div>
