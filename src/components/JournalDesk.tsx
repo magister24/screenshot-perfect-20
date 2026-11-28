@@ -2357,7 +2357,7 @@ function LoaDocumentPreview({ row, article, journalRecord, settings = [] }: {
     >
       <JournalLetterhead journal={journalRecord} settings={settings} />
       <LoaExportLetter
-        number={valueAsText(row["loa_number"])
+        number={valueAsText(row["loa_number"])}
         journal={journal}
         title={valueAsText(row["title"])}
         addressee={authors[0]?.name || ""}
