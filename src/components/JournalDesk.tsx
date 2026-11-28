@@ -41,7 +41,7 @@ import {
 import { reviewPrompt } from "@/lib/review-prompt";
 import { ProviderModelFields } from "./ProviderModelFields";
 import { draftFromProvider, saveProvider, deleteProvider } from "@/lib/ai-provider.functions";
-import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
@@ -1973,6 +1973,16 @@ function DataTable({
   onArticleDetail: (row: DisplayRow) => void;
   onCreate?: () => void;
 }) {
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+  useEffect(() => { setCurrentPage(1); }, [page, search, pageSize, rows.length]);
+  const totalRows = rows.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const visibleRows = rows.slice(startIndex, startIndex + pageSize);
+  const rangeStart = totalRows === 0 ? 0 : startIndex + 1;
+  const rangeEnd = Math.min(startIndex + pageSize, totalRows);
   const canViewArticle = page === "articles" || page === "archive";
   const canPreviewDocument = page === "loa" || page === "invoices" || page === "templates";
   const hasActions = canEdit || canDelete || canViewArticle || canPreviewDocument;
@@ -2000,8 +2010,8 @@ function DataTable({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.map((row, index) => {
-              const identity = getRowId(row) || `${page}-${index}`;
+            {visibleRows.map((row, index) => {
+              const identity = getRowId(row) || `${page}-${startIndex + index}`;
               return (
                 <tr key={identity} className="align-middle transition-colors hover:bg-muted/40">
                   {columns.map((column) => (
@@ -2052,6 +2062,25 @@ function DataTable({
             })}
           </tbody>
         </table>
+      </div>
+      <div className="flex flex-col gap-3 border-t bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Menampilkan {rangeStart}–{rangeEnd} dari {totalRows} data</span>
+          <label className="flex items-center gap-2">Baris per halaman
+            <select aria-label="Jumlah baris per halaman" className="h-8 rounded-md border bg-background px-2 text-foreground" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+              {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
+          <span className="text-xs text-muted-foreground">Halaman {safePage} dari {totalPages}</span>
+          <div className="flex items-center gap-1">
+            <Button type="button" size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setCurrentPage(1)}>Pertama</Button>
+            <Button type="button" size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setCurrentPage((value) => Math.max(1, value - 1))}>Sebelumnya</Button>
+            <Button type="button" size="sm" variant="outline" disabled={safePage >= totalPages} onClick={() => setCurrentPage((value) => Math.min(totalPages, value + 1))}>Berikutnya</Button>
+            <Button type="button" size="sm" variant="outline" disabled={safePage >= totalPages} onClick={() => setCurrentPage(totalPages)}>Terakhir</Button>
+          </div>
+        </div>
       </div>
     </div>
   );
