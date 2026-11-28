@@ -1,3 +1,4 @@
+import { loaJournalManagerRole } from "@/lib/loa-signatory";
 import { InvoiceExportLetter } from "./InvoiceExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { LoaExportLetter } from "./LoaExportLetter";
@@ -210,7 +211,7 @@ export function ManualTemplateDocument({
           </>
         )}
         <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
-          <p>Penandatangan</p>
+          <p>{type === "loa" ? loaJournalManagerRole : "Penandatangan"}</p>
           <p style={{ marginTop: "1rem", fontWeight: 700 }}>
             {entered("signatory") ||
               (type === "review" ? entered("detail1") : "") ||

@@ -1,3 +1,4 @@
+import { loaJournal, loaSignatory } from "@/lib/loa-signatory";
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest";
 import { toDataURL } from "qrcode";
@@ -30,4 +31,29 @@ it("menanam PNG QR ke dokumen Word dan menyimpan penandatangan pada data invoice
     "Keuangan Jurnal",
   );
   expect(invoiceSigner([{ description: "APC" }])).toBeUndefined();
+});
+
+it("memakai Journal Manager dari jurnal artikel untuk LoA baru", () => {
+  const journals = [
+    { id: "a", manager_name: "Manajer A" },
+    { id: "b", manager_name: " Manajer B " },
+  ];
+  expect(loaSignatory(loaJournal(journals, "b"))).toEqual({
+    signatory_name: "Manajer B",
+    signatory_role: "Journal Manager",
+    reviewer_id: null,
+  });
+  expect(loaJournal(journals, null)).toBeUndefined();
+  expect(loaJournal(journals.slice(0, 1), null)?.id).toBe("a");
+  expect(loaJournal(journals.slice(0, 1), "unknown")).toBeUndefined();
+  expect(loaSignatory({ manager_name: " " })).toBeUndefined();
+});
+
+it("mempertahankan nama penandatangan pada LoA yang telah diterbitkan", () => {
+  const prior = {
+    signatory_name: "Penandatangan awal",
+    signatory_role: "Ketua",
+    reviewer_id: "reviewer-lama",
+  };
+  expect(loaSignatory({ manager_name: "Manajer sekarang" }, prior)).toEqual(prior);
 });

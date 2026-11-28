@@ -1,3 +1,4 @@
+import { loaJournal, loaSignatory } from "@/lib/loa-signatory";
 import { reviewDocumentDate } from "@/lib/review-document-date";
 import { InvoiceExportLetter, InvoiceIndexFooter } from "./InvoiceExportLetter";
 import { invoiceCanExportPaid, invoiceDocumentItems, invoiceDocumentSetting, invoiceItemsWithSignatory } from "@/lib/invoice-document";
@@ -499,7 +500,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
         { key: "e_issn", label: "E-ISSN" },
         { key: "p_issn", label: "P-ISSN" },
         { key: "default_apc", label: "APC bawaan (IDR)", kind: "number", required: true },
-        { key: "manager_name", label: "Nama pengelola jurnal" },
+        { key: "manager_name", label: "Nama Journal Manager" },
         { key: "address", label: "Alamat kop jurnal", kind: "textarea" },
         { key: "website", label: "Situs jurnal" },
         { key: "phone", label: "Telepon / WhatsApp redaksi" },
@@ -528,7 +529,6 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
     case "loa":
       return [
         { key: "article_id", label: "Artikel tujuan", kind: "select", options: articleOptions },
-        { key: "reviewer_id", label: "Reviewer penandatangan", kind: "select", required: true, options: reviewerOptions },
         { key: "loa_number", label: "Nomor LoA", placeholder: "Kosongkan untuk nomor otomatis" },
       ];
     case "invoices":
@@ -600,8 +600,7 @@ function initialValues(page: PageKey, data: JournalWorkspaceData, row?: DisplayR
     }
   }
   if (page === "loa") {
-    values["article_id"] ||= data.articles[0]?.id ?? "none";
-    values["reviewer_id"] ||= data.reviewers[0]?.id ?? "";
+    if (!row) values["article_id"] ||= data.articles[0]?.id ?? "none";
   }
   if (page === "invoices") {
     values["article_id"] ||= data.articles[0]?.id ?? "none";
@@ -936,25 +935,27 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
         if (result.error) throw new Error("Template tidak dapat disimpan.");
       } else if (activePage === "loa") {
         const article = data.articles.find((item) => item.id === value("article_id"));
-        const reviewer = data.reviewers.find((item) => item.id === value("reviewer_id"));
-        if (!reviewer) throw new Error("Pilih reviewer penandatangan terlebih dahulu.");
+        const journal = loaJournal(data.journals, article?.journal_id);
+        const sameArticle = editingRow && (editingRow["article_id"] ?? null) === (article?.id ?? null);
+        const issued = sameArticle ? editingRow : undefined;
+        const signature = loaSignatory(journal, issued);
+        if (!issued && !journal) throw new Error("Pilih artikel yang terhubung ke jurnal untuk menentukan Journal Manager.");
+        if (!signature) throw new Error("Isi nama Journal Manager pada pengaturan jurnal sebelum menerbitkan LoA.");
         const id = rowId || idFor("LOA");
         const sequence = String(data.loaDocuments.length + 1).padStart(3, "0");
         const currentYear = new Date().getFullYear();
         const payload = {
           article_id: article?.id ?? null,
-          reviewer_id: reviewer.id,
+          ...signature,
           title: article?.title ?? "",
           authors_text: article ? readArticleAuthors(article.authors).map((author) => author.name).filter(Boolean).join(", ") : "",
-          journal_name: data.journals.find((journal) => journal.id === article?.journal_id)?.name ?? data.journals[0]?.name ?? "Journal",
-          volume: article?.volume ?? data.journals[0]?.volume ?? null,
-          issue: article?.issue ?? data.journals[0]?.issue ?? null,
+          journal_name: typeof issued?.["journal_name"] === "string" ? issued["journal_name"] : journal?.name ?? null,
+          volume: article?.volume ?? journal?.volume ?? null,
+          issue: article?.issue ?? journal?.issue ?? null,
           year: article?.year ?? String(currentYear),
-          date: new Date().toISOString().slice(0, 10),
-          loa_number: value("loa_number") || `${sequence}/LOA/${data.journals[0]?.code ?? "JRN"}/${currentYear}`,
+          date: typeof editingRow?.["date"] === "string" ? editingRow["date"] : new Date().toISOString().slice(0, 10),
+          loa_number: value("loa_number") || `${sequence}/LOA/${journal?.code ?? "JRN"}/${currentYear}`,
           verification_token: typeof editingRow?.["verification_token"] === "string" ? editingRow["verification_token"] : crypto.randomUUID(),
-          signatory_name: reviewer.name,
-          signatory_role: reviewer.title,
           status: typeof editingRow?.["status"] === "string" ? editingRow["status"] : "Approved",
         };
         const result = editingRow
@@ -1263,6 +1264,14 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
     ? data.articles.find((article) => article.id === previewRow?.["article_id"])
     : undefined;
   const reviewExportJournal = data.journals.find((journal) => journal.id === reviewExportArticle?.journal_id);
+  const loaFormArticle = activePage === "loa"
+    ? data.articles.find((article) => article.id === formValues["article_id"])
+    : undefined;
+  const loaFormJournal = activePage === "loa" ? loaJournal(data.journals, loaFormArticle?.journal_id) : undefined;
+  const loaFormSignature = activePage === "loa"
+    ? loaSignatory(loaFormJournal, editingRow && (editingRow["article_id"] ?? null) === (loaFormArticle?.id ?? null)
+      ? editingRow : undefined)
+    : undefined;
   const loaExportArticle = activePage === "loa"
     ? data.articles.find((article) => article.id === previewRow?.["article_id"])
     : undefined;
@@ -1434,7 +1443,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                     <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari pada daftar" placeholder="Cari pada daftar ini" className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" />
                   </div>
                   {pageMeta.canCreate && (
-                    <Button onClick={() => openNew()} disabled={(activePage === "payments" && data.invoices.length === 0) || ((activePage === "signatures" || activePage === "loa") && data.reviewers.length === 0)}>
+                    <Button onClick={() => openNew()} disabled={(activePage === "payments" && data.invoices.length === 0) || (activePage === "signatures" && data.reviewers.length === 0)}>
                       <Plus />
                       {activePage === "payments" ? "Catat pembayaran" : activePage === "articles" ? "Tambah artikel" : `Tambah ${pageMeta.title.toLocaleLowerCase()}`}
                     </Button>
@@ -1445,7 +1454,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           {activePage === "payments" && data.invoices.length === 0 && (
                 <p className="mb-4 text-sm text-muted-foreground">Buat invoice terlebih dahulu sebelum mencatat pembayaran.</p>
               )}
-          {(activePage === "signatures" || activePage === "loa") && data.reviewers.length === 0 && (
+          {activePage === "signatures" && data.reviewers.length === 0 && (
             <p className="mb-4 text-sm text-muted-foreground">Tambahkan reviewer terlebih dahulu agar dapat dipilih sebagai penandatangan QR.</p>
           )}
 
@@ -1477,7 +1486,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DialogDescription>Isi data yang diperlukan untuk workspace jurnal.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
-            {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
+            {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles" || activePage === "loa") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
               {fieldsForPage(activePage, data).map((field) => (
                 <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
@@ -1528,6 +1537,13 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 onModel={model=>setFormValues(current=>({...current,selected_model:model}))} />}
             </div>
             {activePage === "articles" && <ArticleAuthorFields authors={authors} onChange={setAuthors} />}
+            {activePage === "loa" && (
+              loaFormSignature
+                ? <DetailValue label={loaFormSignature.signatory_role || "Penandatangan LoA"} value={loaFormSignature.signatory_name} />
+                : <p className="text-sm text-muted-foreground">{loaFormJournal
+                    ? "Isi nama Journal Manager di pengaturan jurnal untuk menerbitkan LoA."
+                    : "Pilih artikel yang terhubung ke jurnal untuk menentukan Journal Manager."}</p>
+            )}
             {activePage === "templates" && (
               <div className="space-y-4">
                 <div>
