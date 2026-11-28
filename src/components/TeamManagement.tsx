@@ -73,7 +73,8 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     setBusyKey(id);
     setNotice("");
     try {
-      await deletePersonnel({ data: { id } });
+      const person = personnel.find((item) => item.id === id);
+      await deletePersonnel({ data: { id, source: person?.source === "reviewers" ? "reviewers" : "team_personnel" } });
       await queryClient.invalidateQueries({ queryKey: ["team-personnel"] });
       setNotice("Personel berhasil dihapus.");
     } catch (error) {
@@ -227,11 +228,13 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                 <div key={person.id} className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="font-semibold">{person.fullName}</p>
+                    {person.email && <p className="break-all text-xs text-muted-foreground">{person.email}</p>}
+                    {person.affiliation && <p className="text-xs text-muted-foreground">{person.affiliation}</p>}
                     <Badge variant="secondary" className="mt-1">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge>
                     <div><Badge variant="outline" className="mt-2">Personel non-login</Badge></div>
                   </div>
                   <Button size="sm" variant="outline" disabled={busyKey !== ""} onClick={() => void removePersonnel(person.id)}>
-                    {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}Hapus personel
+                    {busyKey === person.id ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}{person.source === "reviewers" ? "Nonaktifkan Reviewer" : "Hapus personel"}
                   </Button>
                 </div>
               ))}
@@ -269,7 +272,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               </div>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">Seluruh data Reviewer dikelola melalui tab Reviewer di atas. Tambahkan Reviewer melalui tombol Tambah Personel atau berikan peran Reviewer kepada akun login. Pengelolaan penugasan dan tanda tangan laporan tetap mengikuti data reviewer yang tersedia pada modul review.</p>
+          <p className="text-xs text-muted-foreground">Seluruh personel Reviewer yang sudah terdaftar pada modul Reviewer kini ditampilkan pada tab Reviewer di Manajemen Peran. Reviewer yang dinonaktifkan tidak lagi muncul pada daftar aktif. Penugasan review tetap menggunakan data reviewer yang sama.</p>
         </CardContent>
       </Card>
 
