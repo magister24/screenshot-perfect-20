@@ -89,7 +89,7 @@ export function TeamManagement({ journals }: { journals: Journal[] }) {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2"><UserCog className="size-5 text-primary" /><CardTitle>Peran pengguna</CardTitle></div>
-          <CardDescription>Kelola hak akses akun yang sudah terdaftar. Pembuatan akun dan undangan tetap dilakukan melalui pengaturan autentikasi Supabase/Lovable.</CardDescription>
+          <CardDescription>Kelola hak akses akun yang sudah terdaftar. Pembuatan akun dan undangan tetap dilakukan melalui pengaturan autentikasi Supabase/Lovable. Catatan: trigger pendaftaran saat ini memberi role editor secara otomatis; pengaturan trigger perlu disesuaikan melalui Lovable agar akun baru tidak otomatis menjadi Journal Manager.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {notice && <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">{notice}</p>}
