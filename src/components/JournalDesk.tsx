@@ -539,10 +539,8 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData): FormField[] {
       return [
         { key: "article_id", label: "Artikel", kind: "select", options: articleOptions },
         { key: "invoice_number", label: "Nomor invoice", placeholder: "Kosongkan untuk nomor otomatis" },
-        { key: "invoice_signer", label: "Penandatangan Invoice", placeholder: "Kosongkan untuk memakai tim keuangan jurnal" },
         { key: "total_amount", label: "Nominal APC (IDR)", kind: "number", required: true },
         { key: "invoice_city", label: "Kota penerbitan invoice" },
-        { key: "invoice_signer_role", label: "Jabatan penandatangan", placeholder: "Contoh: Editor in Chief" },
         { key: "bank_info", label: "Rekening pembayaran invoice", kind: "textarea", placeholder: "Kosongkan untuk menggunakan rekening jurnal" },
         { key: "invoice_indexes", label: "Pengindeks jurnal (opsional)", placeholder: "Pisahkan nama dengan koma" },
       ];
@@ -995,9 +993,13 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           bank_info: value("bank_info") || journal?.bank_info || null,
           items: invoiceItemsWithSignatory(editingRow?.["items"], subtotal,
             editingRow?.["total_amount"] === amount ? subtotal : undefined, {
-            invoice_signer: value("invoice_signer") || journal?.finance_name || "Tim keuangan",
+            invoice_signer: editingRow
+              ? invoiceSigner(editingRow["items"]) || journal?.finance_name || "Tim keuangan"
+              : journal?.finance_name || "Tim keuangan",
             invoice_city: value("invoice_city"),
-            invoice_signer_role: value("invoice_signer_role"),
+            invoice_signer_role: editingRow
+              ? invoiceDocumentSetting(editingRow["items"], "invoice_signer_role") || "Petugas Keuangan"
+              : "Petugas Keuangan",
             invoice_indexes: value("invoice_indexes"),
           }),
           subtotal,
