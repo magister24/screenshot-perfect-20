@@ -100,14 +100,14 @@ export function LoaExportLetter({
         <LetterTable
           label="Identitas artikel"
           rows={[
-            ["Judul Artikel", title],
+            ["Judul Artikel", title] as [string, string],
             ...(authorDetails.length
               ? authorDetails.flatMap((author, index) => [
                   [`Penulis ${index + 1}`, author.name || "—"] as [string, string],
                   [`Afiliasi ${index + 1}`, author.affiliation.trim() || "—"] as [string, string],
                 ])
               : [
-                  ["Ditulis oleh", authors],
+                  ["Ditulis oleh", authors] as [string, string],
                   ...(affiliations.trim() ? [["Afiliasi", affiliations] as [string, string]] : []),
                 ]),
           ]}

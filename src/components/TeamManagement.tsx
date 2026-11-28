@@ -13,11 +13,18 @@ const roleOptions = [
   { value: "editor", label: "Journal Manager", detail: "Mengelola jurnal dan penandatangan LoA" },
   { value: "reviewer", label: "Reviewer", detail: "Dapat ditugaskan untuk review dan tanda tangan laporan review" },
   { value: "finance", label: "Keuangan", detail: "Penanggung jawab tanda tangan invoice" },
-  { value: "auditor", label: "Auditor", detail: "Melakukan pemeriksaan dan audit internal jurnal" },
   { value: "admin", label: "Administrator", detail: "Akses penuh pengelolaan sistem" },
 ] as const;
 
+const personnelRoleLabels = {
+  reviewer: "Reviewer",
+  editor: "Journal Manager",
+  finance: "Keuangan",
+  auditor: "Auditor",
+} as const;
+
 type Role = typeof roleOptions[number]["value"];
+type RoleFilter = Role | "auditor";
 
 export function TeamManagement({ journals, reviewerCount, onManageReviewers }: { journals: Journal[]; reviewerCount: number; onManageReviewers: () => void }) {
   const queryClient = useQueryClient();
@@ -26,7 +33,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     queryFn: () => getTeamMembers(),
   });
   const [busyKey, setBusyKey] = useState("");
-  const [activeRoleTab, setActiveRoleTab] = useState<Role | "all">("all");
+  const [activeRoleTab, setActiveRoleTab] = useState<RoleFilter | "all">("all");
   const [selectedSigners, setSelectedSigners] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -114,7 +121,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
     setBusyKey(journal.id + role);
     setNotice("");
     try {
-      await setJournalSigner({ data: { journalId: journal.id, role, userId } });
+      await setJournalSigner({ data: { journalId: journal.id, role, userId: member.user_id } });
       setNotice(`Penandatangan ${role === "editor" ? "LoA" : "invoice"} untuk ${journal.name} berhasil diperbarui.`);
       await queryClient.invalidateQueries({ queryKey: ["journal-workspace"] });
     } catch (error) {
@@ -144,7 +151,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   }
 
   const eligible = (role: Role) => members.filter((member) => member.roles.includes(role));
-  const roleTabs: { value: Role | "all"; label: string }[] = [
+  const roleTabs: { value: RoleFilter | "all"; label: string }[] = [
     { value: "all", label: "Semua Peran" },
     { value: "reviewer", label: "Reviewer" },
     { value: "editor", label: "Journal Manager" },
@@ -160,7 +167,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
   const filteredPersonnel = activeRoleTab === "all"
     ? personnel
     : personnel.filter((person) => person.role === activeRoleTab);
-  const countForTab = (role: Role | "all") =>
+  const countForTab = (role: RoleFilter | "all") =>
     (role === "all" ? members.length + personnel.length : members.filter((member) => member.roles.includes(role)).length + personnel.filter((person) => person.role === role).length);
 
   return (
@@ -251,7 +258,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
                       </td>
                       <td className="px-4 py-3"><Badge variant="outline">Personel non-login</Badge></td>
                       <td className="px-4 py-3">
-                        <Badge variant="secondary">{roleOptions.find((item) => item.value === person.role)?.label ?? person.role}</Badge>
+                        <Badge variant="secondary">{personnelRoleLabels[person.role]}</Badge>
                       </td>
                       <td className="px-4 py-3"><Badge variant="secondary">{person.source === "reviewers" ? "Reviewer aktif" : "Terdaftar"}</Badge></td>
                       <td className="px-4 py-3 text-right">
@@ -323,7 +330,7 @@ export function TeamManagement({ journals, reviewerCount, onManageReviewers }: {
               <label htmlFor="personnel-full-name" className="text-sm font-medium">Nama lengkap</label>
               <input id="personnel-full-name" value={personnelName} onChange={(event) => setPersonnelName(event.target.value)} maxLength={160} placeholder="Masukkan nama lengkap" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
             </div>
-            {(editingPersonnel?.role === "reviewer" || editingPersonnel?.source === "reviewers") && (
+            {editingPersonnel?.role === "reviewer" && (
               <div className="space-y-2">
                 <label htmlFor="edit-personnel-title" className="text-sm font-medium">Jabatan reviewer</label>
                 <input id="edit-personnel-title" value={editPersonnelTitle}

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const roleSchema = z.enum(["admin", "editor", "reviewer", "finance", "auditor"]);
+const roleSchema = z.enum(["admin", "editor", "reviewer", "finance"]);
 
 async function requireAdmin(context: { supabase: any; userId: string }) {
   const { data, error } = await context.supabase
@@ -218,7 +218,9 @@ export const updatePersonnel = createServerFn({ method: "POST" })
     );
     if (duplicate) throw new Error("Personel dengan nama dan peran tersebut sudah terdaftar.");
     const next = [...personnel];
-    next[index] = { ...next[index], fullName, role: data.role, ...(data.title !== undefined ? { title: data.title.trim() } : {}) };
+    const existing = next[index];
+    if (!existing) throw new Error("Personel tidak ditemukan.");
+    next[index] = { ...existing, fullName, role: data.role, ...(data.title !== undefined ? { title: data.title.trim() } : {}) };
     await writePersonnel(supabaseAdmin, next);
     return { ok: true };
   });

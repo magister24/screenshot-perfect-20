@@ -1,6 +1,6 @@
 export type ZipFileEntry = {
   path: string;
-  data: Uint8Array;
+  data: Uint8Array<ArrayBuffer>;
 };
 
 const encoder = new TextEncoder();
@@ -26,8 +26,8 @@ function write32(view: DataView, offset: number, value: number) {
 
 /** Creates a standards-compliant ZIP using STORE (no compression), supported by all archive tools. */
 export function createZipBlob(files: ZipFileEntry[]): Blob {
-  const localParts: Uint8Array[] = [];
-  const centralParts: Uint8Array[] = [];
+  const localParts: Uint8Array<ArrayBuffer>[] = [];
+  const centralParts: Uint8Array<ArrayBuffer>[] = [];
   let localOffset = 0;
   const now = new Date();
   const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);

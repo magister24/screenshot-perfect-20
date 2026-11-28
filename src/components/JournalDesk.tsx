@@ -125,7 +125,7 @@ import {
   type JournalWorkspaceData,
 } from "@/lib/journal-domain";
 import { cn } from "@/lib/utils";
-import { createZipBlob } from "@/lib/backup-archive";
+import { createZipBlob, type ZipFileEntry } from "@/lib/backup-archive";
 
 type PageKey =
   | "dashboard"
@@ -149,7 +149,7 @@ type PageKey =
   | "recycle-bin";
 
 type DisplayRow = { id?: string; [key: string]: unknown };
-type PersonnelOption = { id: string; fullName: string; role: string; title?: string | null; source?: string };
+type PersonnelOption = { id: string; fullName: string; role: string; title?: string | null | undefined; source?: string };
 type FieldKind = "text" | "email" | "number" | "date" | "textarea" | "select";
 type FieldOption = { value: string; label: string };
 type FormField = {
@@ -1342,7 +1342,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
 
       // Download original files from every bucket used by this application.
       const bucketNames = ["journal-logos", "manuscripts", "templates", "signatures", "watermarks", "backups"] as const;
-      const archiveFiles: { path: string; data: Uint8Array }[] = [];
+      const archiveFiles: ZipFileEntry[] = [];
       const storageManifest: { bucket: string; path: string; size_bytes: number; content_type: string | null }[] = [];
       const listFolder = async (bucket: typeof bucketNames[number], prefix = ""): Promise<void> => {
         let offset = 0;
@@ -1801,14 +1801,15 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                         <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau PDF acuan asli</summary>
                         <TemplateDocumentPreview key={`${selectedFile.name}-${selectedFile.lastModified}`}
                           path="" filename={selectedFile.name} file={selectedFile}
-                          journal={data.journals[0]} settings={data.settings} />
+                          {...(data.journals[0] ? { journal: data.journals[0] } : {})}
+                          settings={data.settings} />
                       </details>
                     )}
                     <details>
                       <summary className="mb-3 cursor-pointer text-sm font-medium">Pratinjau isian template</summary>
                       <ManualTemplateDocument
                         type={formValues["type"]}
-                        journal={data.journals[0]}
+                        {...(data.journals[0] ? { journal: data.journals[0] } : {})}
                         settings={data.settings}
                         journalName={data.journals[0]?.name}
                         values={{
@@ -1946,7 +1947,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               <DocumentReferencePreview key={getRowId(previewRow)} reference={templateReference} documentLabel="Isian template">
               <ManualTemplateDocument
                 type={previewRow["type"]}
-                journal={templateJournal}
+                {...(templateJournal ? { journal: templateJournal } : {})}
                 settings={data.settings}
                 journalName={templateJournal?.name}
                 values={isObject(previewRow["fields"]) && isObject(previewRow["fields"]["manualDocument"])
@@ -1958,7 +1959,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               key={String(previewRow["id"])}
               path={typeof previewRow["file_url"] === "string" ? previewRow["file_url"] : ""}
               filename={String(previewRow["filename"] || previewRow["file_url"] || "template").split("/").pop() ?? "template"}
-              journal={templateJournal}
+              {...(templateJournal ? { journal: templateJournal } : {})}
               settings={data.settings}
             />
           ) : activePage === "ai-review" ? (
@@ -2052,7 +2053,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
               <LoaDocumentPreview
                 row={previewRow}
                 article={loaExportArticle}
-                journalRecord={data.journals.find((item) => item.id === loaExportArticle?.journal_id)}
+                {...(() => {
+                  const journalRecord = data.journals.find((item) => item.id === loaExportArticle?.journal_id);
+                  return journalRecord ? { journalRecord } : {};
+                })()}
                 settings={data.settings}
               />
             </DocumentReferencePreview>
@@ -2521,7 +2525,7 @@ function LoaDocumentPreview({ row, article, journalRecord, settings = [] }: {
       signatureDate={loaUsesReferenceBrand(journal) ? `Kendari, ${date}`.trim() : date}
       {...(typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
     >
-      <JournalLetterhead journal={journalRecord} settings={settings} />
+      <JournalLetterhead {...(journalRecord ? { journal: journalRecord } : {})} settings={settings} />
       <LoaExportLetter
         number={valueAsText(row["loa_number"])}
         journal={journal}

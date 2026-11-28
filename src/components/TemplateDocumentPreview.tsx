@@ -75,7 +75,7 @@ export function TemplateDocumentPreview({
 
   return (
     <>
-      <JournalLetterhead journal={journal} settings={settings} />
+      <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
       {error && (
         <p role="alert" className="no-print text-sm text-destructive">
           {error}

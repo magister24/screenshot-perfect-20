@@ -150,7 +150,7 @@ export function ManualTemplateDocument({
         }}
       >
         <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
-        <JournalLetterhead journal={journal} settings={settings} />
+        <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
         {type === "review" ? (
           <PeerReviewExportForm
             title={value("detail0") ?? ""}

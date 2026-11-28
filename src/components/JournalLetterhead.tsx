@@ -9,7 +9,7 @@ function logoPath(settings: Settings, journalId: string): string {
   const setting = settings.find((item) => item.key === `journal_logo:${journalId}`);
   const value = setting?.value;
   if (!value || typeof value !== "object" || Array.isArray(value)) return "";
-  const path = value.storagePath;
+  const path = value["storagePath"];
   return typeof path === "string" ? path : "";
 }
 
