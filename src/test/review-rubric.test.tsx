@@ -62,3 +62,17 @@ it("mencocokkan jawaban berdasarkan nomor dan mencentang satu nilai per pertanya
     parseScoredReview(content.replace('"number":2', '"number":1'), ["A?", "B?"]),
   ).toThrow("satu nilai");
 });
+
+it("menjaga nomor dan subitem formulir acuan pada ekspor review", () => {
+  const questions = activeReviewRubric([], null).questions;
+  const { getAllByRole, getByText } = render(
+    <ReviewRatingTable rows={questions.map((question) => ({ question }))} report />,
+  );
+  expect(questions).toHaveLength(14);
+  expect(getByText("Uji Turnitin")).toBeInTheDocument();
+  expect(getByText("Bagian Pendahuluan / Introduction Section")).toBeInTheDocument();
+  expect(getByText("Referensi / Reference")).toBeInTheDocument();
+  expect(getByText("4.")).toHaveAttribute("rowspan", "2");
+  expect(getByText("10.")).toHaveAttribute("rowspan", "2");
+  expect(getAllByRole("row")).toHaveLength(15);
+});

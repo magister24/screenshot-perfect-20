@@ -1,3 +1,4 @@
+import { LoaExportLetter, loaUsesReferenceBrand } from "./LoaExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { DocumentQrExport } from "./DocumentQrExport";
 import { approveReviewForExport } from "@/lib/document-signing.functions";
@@ -1659,7 +1660,10 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
                 recommendation={typeof previewRow["final_recommendation"] === "string" ? previewRow["final_recommendation"] : ""}
               />
             </DocumentQrExport>
-          ) : <DocumentPreview key={getRowId(previewRow)} row={previewRow} page={activePage} />)}
+          ) : activePage === "loa" ? (
+            <LoaDocumentPreview key={getRowId(previewRow)} row={previewRow}
+              article={data.articles.find((article) => article.id === previewRow["article_id"])} />
+          ) : <DocumentPreview key={getRowId(previewRow)} row={previewRow} />)}
 
         </DialogContent>
       </Dialog>
@@ -2043,35 +2047,71 @@ function PromptWorkspace({language,depth}:{language:string;depth:string}) {
   </section>;
 }
 
-function DocumentPreview({ row, page }: { row: DisplayRow; page: PageKey }) {
-  const isLoa = page === "loa";
+
+function LoaDocumentPreview({ row, article }: { row: DisplayRow; article: JournalWorkspaceData["articles"][number] | undefined }) {
+  const journal = typeof row["journal_name"] === "string" && row["journal_name"].trim()
+    ? row["journal_name"] : "jurnal";
+  const authors = readArticleAuthors(article?.authors);
+  const affiliations = [...new Set(authors.map((author) => author.affiliation.trim()).filter(Boolean))];
+  const issued = typeof row["date"] === "string" ? new Date(`${row["date"].slice(0, 10)}T00:00:00Z`) : undefined;
+  const date = issued && Number.isFinite(issued.getTime()) ? new Intl.DateTimeFormat("id-ID", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  }).format(issued) : "";
+  const metadata = article?.extracted_metadata;
+  const doi = isObject(metadata) && typeof metadata["doi"] === "string" ? metadata["doi"] : "";
   return (
     <DocumentQrExport
-      kind={isLoa ? "loa" : "invoice"}
+      kind="loa"
       id={getRowId(row)}
-      filename={valueAsText(row[isLoa ? "loa_number" : "invoice_number"])}
-      signer={isLoa ? valueAsText(row["signatory_name"]) : invoiceSigner(row["items"]) ?? "Tim keuangan"}
-      signingRole={isLoa ? "Penandatangan LoA" : "Penandatangan Invoice"}
-      {...(isLoa && typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
+      filename={valueAsText(row["loa_number"])}
+      signer={valueAsText(row["signatory_name"])}
+      signingRole={typeof row["signatory_role"] === "string" && row["signatory_role"].trim()
+        ? row["signatory_role"] : "Penandatangan LoA"}
+      signatureDate={loaUsesReferenceBrand(journal) ? `Kendari, ${date}`.trim() : date}
+      {...(typeof row["verification_token"] === "string" ? { loaToken: row["verification_token"] } : {})}
+    >
+      <LoaExportLetter
+        number={valueAsText(row["loa_number"])}
+        journal={journal}
+        title={valueAsText(row["title"])}
+        addressee={authors[0]?.name || ""}
+        authors={valueAsText(row["authors_text"])}
+        affiliations={affiliations.join("; ")}
+        volume={valueAsText(row["volume"])}
+        issue={valueAsText(row["issue"])}
+        doi={doi}
+        revoked={row["status"] === "Revoked"}
+      />
+    </DocumentQrExport>
+  );
+}
+
+function DocumentPreview({ row }: { row: DisplayRow }) {
+  return (
+    <DocumentQrExport
+      kind="invoice"
+      id={getRowId(row)}
+      filename={valueAsText(row["invoice_number"])}
+      signer={invoiceSigner(row["items"]) ?? "Tim keuangan"}
+      signingRole="Penandatangan Invoice"
     >
       <div className="space-y-5">
-      <div className="border-b-2 pb-4 text-center">
-        <p className="font-serif text-base font-bold uppercase">{valueAsText(row["journal_name"])}</p>
-        <p className="mt-1 text-xs text-muted-foreground">Legal Advice JM · JurnalDesk AI</p>
-      </div>
-      <div className="text-center">
-        <h3 className="font-serif text-lg font-bold">{isLoa ? "LETTER OF ACCEPTANCE" : "INVOICE ARTICLE PROCESSING CHARGE"}</h3>
-        <p className="mt-1 font-mono text-sm font-semibold text-primary">{valueAsText(row[isLoa ? "loa_number" : "invoice_number"])}</p>
-      </div>
-      <div className="grid gap-4 border-y py-4 text-sm sm:grid-cols-2">
-        <DetailValue label={isLoa ? "ID artikel" : "Ditagihkan kepada"} value={valueAsText(row[isLoa ? "article_id" : "bill_to"])} />
-        <DetailValue label="Tanggal" value={valueAsText(row[isLoa ? "date" : "issue_date"])} />
-        <div className="sm:col-span-2"><DetailValue label="Judul artikel" value={valueAsText(row["title"])} /></div>
-        {!isLoa && <DetailValue label="Total APC" value={formatIdr(typeof row["total_amount"] === "number" ? row["total_amount"] : Number(row["total_amount"] ?? 0))} />}
-        <DetailValue label="Status" value={valueAsText(row["status"])} />
-      </div>
-      {isLoa && <div className="grid gap-4 pt-2 sm:grid-cols-2"><DetailValue label="Penulis" value={valueAsText(row["authors_text"])} /><DetailValue label="Penandatangan" value={valueAsText(row["signatory_name"])} /></div>}
-      {!isLoa && <p className="text-xs leading-5 text-muted-foreground">Rincian pembayaran dan status invoice mengikuti data yang tercatat pada workspace.</p>}
+        <div className="border-b-2 pb-4 text-center">
+          <p className="font-serif text-base font-bold uppercase">{valueAsText(row["journal_name"])}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Legal Advice JM · JurnalDesk AI</p>
+        </div>
+        <div className="text-center">
+          <h3 className="font-serif text-lg font-bold">INVOICE ARTICLE PROCESSING CHARGE</h3>
+          <p className="mt-1 font-mono text-sm font-semibold text-primary">{valueAsText(row["invoice_number"])}</p>
+        </div>
+        <div className="grid gap-4 border-y py-4 text-sm sm:grid-cols-2">
+          <DetailValue label="Ditagihkan kepada" value={valueAsText(row["bill_to"])} />
+          <DetailValue label="Tanggal" value={valueAsText(row["issue_date"])} />
+          <div className="sm:col-span-2"><DetailValue label="Judul artikel" value={valueAsText(row["title"])} /></div>
+          <DetailValue label="Total APC" value={formatIdr(typeof row["total_amount"] === "number" ? row["total_amount"] : Number(row["total_amount"] ?? 0))} />
+          <DetailValue label="Status" value={valueAsText(row["status"])} />
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">Rincian pembayaran dan status invoice mengikuti data yang tercatat pada workspace.</p>
       </div>
     </DocumentQrExport>
   );

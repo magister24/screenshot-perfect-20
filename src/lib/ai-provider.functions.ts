@@ -126,7 +126,7 @@ export const draftFromProvider = createServerFn({ method: "POST" })
             "Isi satu item untuk setiap nomor pertanyaan. Gunakan tepat satu label berikut: " +
               reviewRatings.join(", ") +
               ".",
-            "Jika abstrak tidak memberikan bukti yang cukup, pilih Cukup dan jelaskan informasi apa yang belum tersedia.",
+            "Jika abstrak tidak memberikan bukti yang cukup, pilih Cukup dan jelaskan informasi apa yang belum tersedia. Jangan mengklaim telah menjalankan Turnitin atau meninjau naskah lengkap.",
             "Pertahankan label rating dalam bahasa Indonesia. Gunakan bahasa yang diminta untuk ringkasan dan keterangan.",
           ].join("\n"),
         },

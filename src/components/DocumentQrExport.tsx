@@ -11,6 +11,7 @@ type DocumentQrExportProps = {
   signer: string;
   signingRole: string;
   loaToken?: string;
+  signatureDate?: string;
   draft?: boolean;
   children: ReactNode;
 };
@@ -22,6 +23,7 @@ export function DocumentQrExport({
   signer,
   signingRole,
   loaToken,
+  signatureDate,
   draft,
   children,
 }: DocumentQrExportProps) {
@@ -77,33 +79,45 @@ export function DocumentQrExport({
           background: "#fff",
           fontFamily: "Georgia, serif",
           lineHeight: 1.5,
-          padding: "1rem",
+          padding: kind === "loa" ? "1rem clamp(1rem, 4vw, 2rem)" : "1rem",
           overflowWrap: "anywhere",
         }}
       >
         {children}
         <footer
           style={{
-            marginTop: "1.75rem",
-            paddingTop: "1rem",
-            borderTop: "1px solid #aaa",
+            marginTop: kind === "loa" ? "1rem" : "1.75rem",
+            paddingTop: kind === "loa" ? 0 : "1rem",
+            borderTop: kind === "loa" ? 0 : "1px solid #aaa",
             breakInside: "avoid",
-            textAlign: "right",
+            textAlign: kind === "loa" ? "left" : "right",
+            ...(kind === "loa"
+              ? {
+                  marginLeft: "54%",
+                  fontFamily: '"Times New Roman", Times, serif',
+                  fontSize: "11pt",
+                  lineHeight: 1.2,
+                }
+              : {}),
           }}
         >
-          <p style={{ fontWeight: 700 }}>{signingRole}</p>
+          {signatureDate && <p style={{ marginBottom: "0.35rem" }}>{signatureDate}</p>}
+          <p style={{ fontWeight: kind === "loa" ? 400 : 700 }}>
+            {signingRole}
+            {kind === "loa" ? "," : ""}
+          </p>
           {qr && (
             <a href={qr.url} target="_blank" rel="noreferrer" aria-label="Verifikasi penandatangan">
               <img
                 src={qr.image}
-                width={112}
-                height={112}
+                width={kind === "loa" ? 88 : 112}
+                height={kind === "loa" ? 88 : 112}
                 alt={`Kode QR verifikasi ${signingRole}`}
                 style={{
                   display: "inline-block",
                   margin: "0.25rem 0",
-                  width: "112px",
-                  height: "112px",
+                  width: kind === "loa" ? "88px" : "112px",
+                  height: kind === "loa" ? "88px" : "112px",
                 }}
               />
             </a>

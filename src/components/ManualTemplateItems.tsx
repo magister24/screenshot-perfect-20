@@ -77,6 +77,19 @@ export function ManualTemplateItemFields({
         <legend className="mb-2 text-sm font-semibold">
           {type === "review" ? "Pertanyaan review" : "Pertanyaan dan poin konfirmasi LoA"}
         </legend>
+        {type === "review" &&
+          (items.questions.length !== defaultReviewQuestions.length ||
+            !items.questions.every(
+              (question, index) => question === defaultReviewQuestions[index],
+            )) && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onChange({ ...items, questions: [...defaultReviewQuestions] })}
+            >
+              Gunakan pertanyaan acuan
+            </Button>
+          )}
         {items.questions.map((question, index) => (
           <div className="flex items-end gap-2" key={index}>
             <div className="flex-1">

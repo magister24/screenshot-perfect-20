@@ -1,0 +1,131 @@
+import type { CSSProperties } from "react";
+
+const cell: CSSProperties = { border: "1px solid #222", padding: "0.08rem 0.35rem" };
+
+export function loaUsesReferenceBrand(journal: string) {
+  return journal.trim().toLowerCase() === "legal advice journal of law";
+}
+
+function LetterTable({ rows, label }: { rows: [string, string][]; label: string }) {
+  return (
+    <table
+      aria-label={label}
+      style={{
+        borderCollapse: "collapse",
+        width: "100%",
+        margin: "0.55rem 0",
+        breakInside: "avoid",
+      }}
+    >
+      <tbody>
+        {rows.map(([name, value]) => (
+          <tr key={name}>
+            <th scope="row" style={{ ...cell, width: "6rem", fontWeight: 400, textAlign: "left" }}>
+              {name}
+            </th>
+            <td aria-hidden="true" style={{ ...cell, width: "0.9rem", textAlign: "center" }}>
+              :
+            </td>
+            <td style={cell}>{value || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function LoaExportLetter({
+  number,
+  journal,
+  title,
+  addressee,
+  authors,
+  affiliations,
+  volume,
+  issue,
+  doi,
+  revoked = false,
+}: {
+  number: string;
+  journal: string;
+  title: string;
+  addressee: string;
+  authors: string;
+  affiliations: string;
+  volume: string;
+  issue: string;
+  doi: string;
+  revoked?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        position: "relative",
+        fontFamily: '"Times New Roman", Times, serif',
+        fontSize: "11pt",
+        lineHeight: 1.18,
+        paddingTop: "2.5rem",
+      }}
+    >
+      <div style={{ position: "relative" }}>
+        <header style={{ textAlign: "center", marginBottom: "1.65rem" }}>
+          <h3 style={{ fontSize: "11pt", fontWeight: 700, marginBottom: "0.35rem" }}>
+            SURAT PENERIMAAN ARTIKEL
+          </h3>
+          <p style={{ fontWeight: 700, textDecoration: "underline" }}>Nomor : {number}</p>
+          {revoked && (
+            <p style={{ color: "#a50000", fontWeight: 700, marginTop: "0.45rem" }}>DICABUT</p>
+          )}
+        </header>
+        <p>
+          Yth. {addressee || "Penulis"}
+          <br />
+          Beserta seluruh penulis
+        </p>
+        <p style={{ margin: "0.65rem 0 1.25rem" }}>Dengan Hormat,</p>
+        <p style={{ margin: "0.5rem 0" }}>
+          Berdasarkan hasil proses editorial dan penelaahan sejawat (<em>peer review</em>) yamg
+          telah dilakukan oleh Dewan Editor dan /atau Reviewer <strong>{journal}</strong>, dengan
+          ini kami menyampaikan bahwa artikel dengan judul :
+        </p>
+        <LetterTable
+          label="Identitas artikel"
+          rows={[
+            ["Judul Artikel", title],
+            ["Ditulis oleh", authors],
+            ["Aviliasi", affiliations],
+          ]}
+        />
+        <p style={{ margin: "0.9rem 0 0.55rem" }}>
+          Telah <strong>DITERIMA UNTUK DITERBITKAN (ACCEPTED FOR PUBLICATION)</strong> pada{" "}
+          <strong>{journal}</strong>.
+        </p>
+        <p style={{ margin: "0.5rem 0" }}>
+          Artikel tersebut telah melalui proses proses editorial dan penalaahan dengan kebijakan dan
+          standar publikasi yang berlaku pada jurnal. Berdasarkan hasil evaluasi, artikel dinyatakan
+          memenuhi persyaratan subtansi ilmiah, relevansi dan kelayakan publikasi
+        </p>
+        <p style={{ margin: "0.5rem 0" }}>Artikel tersebut direncanakan untuk diterbitkan pada :</p>
+        <LetterTable
+          label="Rencana penerbitan"
+          rows={[
+            ["Nama Jurnal", journal],
+            ["Volume", volume],
+            ["Nomor", issue],
+            ["DOI", doi || "-"],
+          ]}
+        />
+        <p style={{ margin: "0.5rem 0" }}>
+          Penerbitan artikel tetap mengikuti proses akhir penyuntingan, tata letak, pemeriksaan
+          naskah, dan prosedur publikasi yang ditetapkan oleh <strong>{journal}</strong>.
+        </p>
+        <p style={{ margin: "0.5rem 0" }}>
+          Demikian <strong>Surat Penerimaan Artikel (Letter of Acceptance)</strong> ini dibuat
+          sebagai bukti resmi bahwa artikel tersebut telah diterima untuk diterbitkan pada{" "}
+          <strong>{journal}</strong>. Kami mengucapkan terima kasih atas kontribusi penulis dalam
+          pengembangan ilmu pengetahuan melalui publikasi ilmiah.
+        </p>
+      </div>
+    </div>
+  );
+}

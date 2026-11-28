@@ -1,3 +1,4 @@
+import { referenceReviewQuestions, referenceReviewRows } from "@/lib/reference-review-form";
 import type { CSSProperties } from "react";
 import { reviewRatings } from "@/lib/review-rubric";
 
@@ -21,6 +22,11 @@ export function ReviewRatingTable({
   rows: RatingRow[];
   report?: boolean;
 }) {
+  const tableCell = report ? { ...cell, border: "1px solid #000" } : cell;
+  const referenceLayout =
+    report &&
+    rows.length === referenceReviewQuestions.length &&
+    rows.every((row, index) => row.question === referenceReviewQuestions[index]);
   return (
     <div className="overflow-x-auto print:overflow-visible">
       <table
@@ -45,44 +51,102 @@ export function ReviewRatingTable({
         <thead style={{ display: "table-header-group" }}>
           <tr>
             {report && (
-              <th scope="col" style={cell}>
+              <th scope="col" style={tableCell}>
                 No.
               </th>
             )}
-            <th scope="col" style={{ ...cell, textAlign: "left" }}>
+            <th
+              scope="col"
+              style={{
+                ...tableCell,
+                textAlign: report ? "center" : "left",
+                fontStyle: report ? "italic" : "normal",
+              }}
+            >
               {report ? "Deskripsi / Description" : "Pertanyaan"}
             </th>
             {reviewRatings.map((rating) => (
-              <th key={rating} scope="col" style={cell}>
+              <th key={rating} scope="col" style={tableCell}>
                 {rating}
+                {report && rating === "Sangat Baik" && (
+                  <>
+                    <br />/ <em>Very Good</em>
+                  </>
+                )}
               </th>
             ))}
-            <th scope="col" style={{ ...cell, textAlign: "left" }}>
+            <th
+              scope="col"
+              style={{
+                ...tableCell,
+                textAlign: report ? "center" : "left",
+                fontStyle: report ? "italic" : "normal",
+              }}
+            >
               {report ? "Keterangan / Other Comments" : "Keterangan"}
             </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ question, rating, note }, index) => (
-            <tr key={index} style={{ breakInside: "avoid", pageBreakInside: "avoid" }}>
-              {report && <td style={{ ...cell, textAlign: "center" }}>{index + 1}.</td>}
-              <th
-                scope="row"
-                style={{ ...cell, textAlign: "left", fontWeight: 400, whiteSpace: "pre-wrap" }}
-              >
-                {!report && `${index + 1}. `}
-                {question || "Pertanyaan"}
-              </th>
-              {reviewRatings.map((option) => (
-                <td key={option} style={{ ...cell, textAlign: "center" }}>
-                  <span aria-label={rating === option ? "Dipilih" : "Belum dipilih"}>
-                    {report ? (rating === option ? "✓" : "") : rating === option ? "☑" : "☐"}
-                  </span>
-                </td>
-              ))}
-              <td style={{ ...cell, whiteSpace: "pre-wrap" }}>{note || " "}</td>
-            </tr>
-          ))}
+          {rows.map(({ question, rating, note }, index) => {
+            const reference = referenceLayout ? referenceReviewRows[index] : undefined;
+            const number = reference?.number ?? `${index + 1}.`;
+            const startsGroup = !reference || referenceReviewRows[index - 1]?.number !== number;
+            const spansNext = reference && referenceReviewRows[index + 1]?.number === number;
+            return (
+              <tr key={index} style={{ breakInside: "avoid", pageBreakInside: "avoid" }}>
+                {report && startsGroup && (
+                  <td
+                    rowSpan={spansNext ? 2 : 1}
+                    style={{ ...tableCell, textAlign: "center", verticalAlign: "middle" }}
+                  >
+                    {number}
+                  </td>
+                )}
+                <th
+                  scope="row"
+                  style={{
+                    ...tableCell,
+                    textAlign:
+                      reference?.number === "0" || reference?.number === "1" ? "center" : "left",
+                    fontWeight: reference?.number === "0" ? 700 : 400,
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {reference ? (
+                    <>
+                      {reference.section && <div>{reference.section}</div>}
+                      <span
+                        style={reference.sub ? { display: "block", paddingLeft: "0.8rem" } : {}}
+                      >
+                        {reference.sub ? reference.sub + " " : ""}
+                        {reference.id}
+                        {reference.en && (
+                          <>
+                            {" "}
+                            / <em>{reference.en}</em>
+                          </>
+                        )}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {!report && `${index + 1}. `}
+                      {question || "Pertanyaan"}
+                    </>
+                  )}
+                </th>
+                {reviewRatings.map((option) => (
+                  <td key={option} style={{ ...tableCell, textAlign: "center" }}>
+                    <span aria-label={rating === option ? "Dipilih" : "Belum dipilih"}>
+                      {report ? (rating === option ? "√" : "") : rating === option ? "☑" : "☐"}
+                    </span>
+                  </td>
+                ))}
+                <td style={{ ...tableCell, whiteSpace: "pre-wrap" }}>{note || " "}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

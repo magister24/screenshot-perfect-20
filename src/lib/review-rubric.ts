@@ -1,11 +1,9 @@
 import { z } from "zod";
+import { referenceReviewQuestions } from "./reference-review-form";
 import type { Tables } from "@/integrations/supabase/types";
 
 export const reviewRatings = ["Sangat Baik", "Baik", "Cukup"] as const;
-export const defaultReviewQuestions = [
-  "Apakah tujuan dan kontribusi naskah dijelaskan dengan jelas?",
-  "Apakah metode dan pembahasan mendukung kesimpulan?",
-];
+export const defaultReviewQuestions = referenceReviewQuestions;
 
 type RubricTemplate = Pick<
   Tables<"templates">,
