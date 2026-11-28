@@ -80,3 +80,28 @@ export const setTeamMemberRole = createServerFn({ method: "POST" })
     }
     return { ok: true };
   });
+
+
+export const setJournalSigner = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    journalId: z.string().uuid(),
+    role: z.enum(["editor", "finance"]),
+    userId: z.string().uuid(),
+  }))
+  .handler(async ({ context, data }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: journal, error: journalError }, { data: memberRole, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
+      supabaseAdmin.from("journals").select("id").eq("id", data.journalId).maybeSingle(),
+      supabaseAdmin.from("user_roles").select("user_id").eq("user_id", data.userId).eq("role", data.role).maybeSingle(),
+      supabaseAdmin.from("profiles").select("full_name").eq("user_id", data.userId).maybeSingle(),
+    ]);
+    if (journalError || !journal) throw new Error("Jurnal tidak ditemukan.");
+    if (roleError || !memberRole || profileError || !profile) throw new Error("Pengguna belum memiliki peran yang sesuai.");
+    const update = data.role === "editor"
+      ? await supabaseAdmin.from("journals").update({ manager_name: profile.full_name }).eq("id", data.journalId)
+      : await supabaseAdmin.from("journals").update({ finance_name: profile.full_name }).eq("id", data.journalId);
+    if (update.error) throw new Error("Penandatangan jurnal tidak dapat disimpan.");
+    return { ok: true, signerName: profile.full_name };
+  });
