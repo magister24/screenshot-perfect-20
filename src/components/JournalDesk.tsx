@@ -484,7 +484,7 @@ function rowsForPage(page: PageKey, data: JournalWorkspaceData): DisplayRow[] {
   }
 }
 
-function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: PersonnelOption[] = []): FormField[] {
+function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: PersonnelOption[] = [], selectedSignerType = "reviewer"): FormField[] {
   const articleOptions = data.articles.map((article) => ({ value: article.id, label: `${article.id} · ${article.title}` }));
   const invoiceOptions = data.invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoice_number} · ${invoice.bill_to ?? "Penulis"}` }));
   const reviewerOptions = data.reviewers.map((reviewer) => ({ value: reviewer.id, label: `${reviewer.name}${reviewer.affiliation ? ` · ${reviewer.affiliation}` : ""}` }));
@@ -555,7 +555,7 @@ function fieldsForPage(page: PageKey, data: JournalWorkspaceData, personnel: Per
         { key: "notes", label: "Catatan", kind: "textarea" },
       ];
     case "signatures": {
-      const signerType = data.__signerType ?? "reviewer";
+      const signerType = selectedSignerType;
       const allowedRole = signerType === "manager" ? "editor" : signerType === "finance" ? "finance" : "reviewer";
       const signerOptions = personnel
         .filter((person) => person.role === allowedRole)
@@ -1538,7 +1538,7 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
           <form onSubmit={handleSave} className="space-y-4">
             {(activePage === "ai-settings" || activePage === "templates" || activePage === "articles" || activePage === "loa") && notice?.kind==="error" && <p role="alert" className="text-sm text-destructive">{notice.text}</p>}
             <div className="grid gap-4 sm:grid-cols-2">
-              {fieldsForPage(activePage, data, personnel)
+              {fieldsForPage(activePage, data, personnel, formValues["signer_type"] ?? "reviewer")
                 .filter((field) => activePage !== "signatures" || field.key === "signer_type" ||
                   field.key === "signer_personnel_id" ||
                   (field.key === "journal_id" && formValues["signer_type"] !== "reviewer"))
