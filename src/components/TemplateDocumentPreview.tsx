@@ -19,9 +19,11 @@ export function TemplateDocumentPreview({
   settings?: JournalWorkspaceData["settings"];
 }) {
   const pages = useRef<HTMLDivElement>(null);
+  const documentRoot = useRef<HTMLDivElement>(null);
   const [fileUrl, setFileUrl] = useState("");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [printError, setPrintError] = useState("");
   const isPdf = /\.pdf$/i.test(filename);
   const isDocx = /\.docx$/i.test(filename);
 
@@ -73,9 +75,36 @@ export function TemplateDocumentPreview({
 
   if (!path && !file) return <p role="status">Template ini belum memiliki berkas.</p>;
 
+  function printWordDocument() {
+    if (!documentRoot.current || !ready) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setPrintError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+      return;
+    }
+    setPrintError("");
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
+    printWindow.document.open();
+    printWindow.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
+        filename.replace(/[<>]/g, "") +
+        '</title><style>@page{size:letter portrait;margin:0}html,body{margin:0;padding:0;background:#fff;color:#171717;font-family:"Times New Roman",Times,serif}.template-print-document{position:relative;width:8.5in;min-height:11in;padding:.55in;box-sizing:border-box}.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}.journal-export-document h1,.journal-export-document h2,.journal-export-document h3,.journal-export-document h4,.journal-export-document h5,.journal-export-document h6{font-size:12px!important;line-height:1.25!important}.template-word-preview{overflow:visible!important}.template-word-preview .docx-wrapper,.template-word-preview .docx-wrapper .docx,.template-word-preview .docx-wrapper .docx *{font-family:"Times New Roman",Times,serif!important;font-size:11px!important;line-height:1.4!important}.template-word-preview .docx-wrapper .docx h1,.template-word-preview .docx-wrapper .docx h2,.template-word-preview .docx-wrapper .docx h3,.template-word-preview .docx-wrapper .docx h4,.template-word-preview .docx-wrapper .docx h5,.template-word-preview .docx-wrapper .docx h6{font-size:12px!important;line-height:1.25!important}.template-word-preview .docx-wrapper>section.docx{margin:0 auto!important;box-shadow:none!important;break-after:page;page-break-after:always}.template-word-preview .docx-wrapper>section.docx:last-child{break-after:auto;page-break-after:auto}</style></head><body>' +
+        documentRoot.current.outerHTML +
+        "</body></html>",
+    );
+    printWindow.document.close();
+  }
+
   return (
     <>
-      <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
+      <div ref={documentRoot} className="template-print-document">
+        <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
+        {isDocx && <div ref={pages} className="print-document template-word-preview overflow-auto" />}
+      </div>
+      {printError && <p className="no-print text-sm text-destructive" role="alert">{printError}</p>}
       {error && (
         <p role="alert" className="no-print text-sm text-destructive">
           {error}
@@ -86,7 +115,6 @@ export function TemplateDocumentPreview({
           Memuat dokumen…
         </p>
       )}
-      {isDocx && <div ref={pages} className="print-document template-word-preview overflow-auto" />}
       {isPdf && fileUrl && (
         <iframe
           className="h-[68vh] w-full rounded-md border"
@@ -115,7 +143,7 @@ export function TemplateDocumentPreview({
             </Button>
           )}
           {isDocx && ready && (
-            <Button type="button" variant="outline" onClick={() => window.print()}>
+            <Button type="button" variant="outline" onClick={printWordDocument}>
               Cetak / simpan PDF
             </Button>
           )}

@@ -240,6 +240,52 @@
   line-height: 1.4 !important;
 }
 
+.journal-export-document h1,
+.journal-export-document h2,
+.journal-export-document h3,
+.journal-export-document h4,
+.journal-export-document h5,
+.journal-export-document h6 {
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+}
+
+.template-word-preview .docx-wrapper .docx,
+.template-word-preview .docx-wrapper .docx * {
+  font-family: "Times New Roman", Times, serif !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+}
+
+.template-word-preview .docx-wrapper .docx h1,
+.template-word-preview .docx-wrapper .docx h2,
+.template-word-preview .docx-wrapper .docx h3,
+.template-word-preview .docx-wrapper .docx h4,
+.template-word-preview .docx-wrapper .docx h5,
+.template-word-preview .docx-wrapper .docx h6 {
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+}
+
+.template-print-document {
+  width: 100%;
+  max-width: 8.5in;
+  min-height: 11in;
+  margin-inline: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.template-print-document .template-word-preview {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.document-watermark {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -248,8 +294,25 @@
   .print-document {
     max-width: 100%;
     border: 0;
-    background-color: var(--color-background);
+    background-color: #fff;
+    color: #171717;
     box-shadow: none;
+  }
+
+  .journal-export-document,
+  .journal-export-document * {
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+  }
+
+  .journal-export-document h1,
+  .journal-export-document h2,
+  .journal-export-document h3,
+  .journal-export-document h4,
+  .journal-export-document h5,
+  .journal-export-document h6 {
+    font-size: 12px !important;
+    line-height: 1.25 !important;
   }
 }
 
@@ -317,7 +380,7 @@
     max-width: 8.5in !important;
     min-height: 11in;
     margin: 0 !important;
-    padding: 1rem !important;
+    padding: 0.55in !important;
     border: 0 !important;
     color: #171717;
     background: #fff;

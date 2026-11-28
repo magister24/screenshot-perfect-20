@@ -33,7 +33,7 @@ describe("calculateInvoicePayment", () => {
     })).toEqual({
       reviewer_id: "reviewer-1",
       name: "Dr. Rina Putri",
-      role: "Editor",
+      role: "Reviewer",
       affiliation: "Legal Advice JM",
       qr_mode: "dynamic",
       active: true,

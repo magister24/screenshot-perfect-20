@@ -50,6 +50,13 @@
       "when": 1795907774279,
       "tag": "0006_scope_journal_access_and_storage_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795908275399,
+      "tag": "0007_enable_private_journal_logo_storage",
+      "breakpoints": true
     }
   ]
 }

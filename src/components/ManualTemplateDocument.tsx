@@ -2,10 +2,10 @@ import { loaJournalManagerRole } from "@/lib/loa-signatory";
 import { InvoiceExportLetter } from "./InvoiceExportLetter";
 import { PeerReviewExportForm } from "./PeerReviewExportForm";
 import { LoaExportLetter } from "./LoaExportLetter";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { invoiceTotal, readManualTemplateItems } from "./ManualTemplateItems";
 import { Button } from "@/components/ui/button";
-import { JournalLetterhead } from "./JournalLetterhead";
+import { JournalLetterhead, JournalWatermark, useJournalLogoUrl } from "./JournalLetterhead";
 import type { JournalWorkspaceData } from "@/lib/journal-domain";
 
 const layouts = {
@@ -111,6 +111,10 @@ export function ManualTemplateDocument({
   const layout = templateLayout(type);
   const fields = manualTemplateFields(type);
   const { questions, invoiceItems } = readManualTemplateItems(type, values);
+  const { logoUrl, loading: logoLoading, error: logoError, hasLogo } =
+    useJournalLogoUrl(settings, journal?.id);
+  const logoUnavailable = hasLogo && (logoLoading || Boolean(logoError));
+  const [printError, setPrintError] = useState("");
   const value = (key: string) => {
     const input = values[key];
     return typeof input === "string" && input.trim()
@@ -123,9 +127,9 @@ export function ManualTemplateDocument({
   const entered = (key: string) => (typeof values[key] === "string" ? values[key].trim() : "");
 
   function downloadWord() {
-    if (!documentRef.current || !exportName) return;
+    if (!documentRef.current || !exportName || logoUnavailable) return;
     const html =
-      '<!doctype html><html><head><meta charset="utf-8"><style>html,body,.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}body{font-family:Georgia,serif}</style></head><body>' +
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page{size:letter portrait;margin:0}html,body{margin:0;padding:0;background:#fff;color:#171717;font-family:"Times New Roman",Times,serif}.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}.journal-export-document h1,.journal-export-document h2,.journal-export-document h3,.journal-export-document h4,.journal-export-document h5,.journal-export-document h6{font-size:12px!important;line-height:1.25!important}.reference-document-sheet{width:8.5in;min-height:11in;padding:.55in!important}.document-watermark{position:absolute!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;width:min(68%,5.25in)!important;max-height:5.25in!important;opacity:.25!important;object-fit:contain!important;pointer-events:none!important}.document-content{position:relative;z-index:1}</style></head><body>' +
       documentRef.current.outerHTML +
       "</body></html>";
     const url = URL.createObjectURL(new Blob([html], { type: "application/msword" }));
@@ -136,12 +140,35 @@ export function ManualTemplateDocument({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function printDocument() {
+    if (!documentRef.current || logoUnavailable) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setPrintError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+      return;
+    }
+    setPrintError("");
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
+    printWindow.document.open();
+    printWindow.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page{size:letter portrait;margin:0}html,body{margin:0;padding:0;background:#fff;color:#171717;font-family:"Times New Roman",Times,serif}.journal-export-document,.journal-export-document *{font-size:11px!important;line-height:1.4!important}.journal-export-document h1,.journal-export-document h2,.journal-export-document h3,.journal-export-document h4,.journal-export-document h5,.journal-export-document h6{font-size:12px!important;line-height:1.25!important}.reference-document-sheet{width:8.5in;min-height:11in;padding:.55in!important}.document-watermark{position:absolute!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;width:min(68%,5.25in)!important;max-height:5.25in!important;opacity:.25!important;object-fit:contain!important;pointer-events:none!important}.document-content{position:relative;z-index:1}table{width:100%;border-collapse:collapse;break-inside:auto}tr,td,th{break-inside:avoid;page-break-inside:avoid}</style></head><body>' +
+        documentRef.current.outerHTML +
+        "</body></html>",
+    );
+    printWindow.document.close();
+  }
+
   return (
     <>
       <article
         ref={documentRef}
         className={`journal-export-document print-document min-w-0 bg-white text-black ${isReferenceFormat ? "reference-document-sheet" : "rounded-md border"}`}
         style={{
+          position: "relative",
+          isolation: "isolate",
           padding: "2rem",
           fontSize: "11px",
           fontFamily: "Georgia, serif",
@@ -149,9 +176,11 @@ export function ManualTemplateDocument({
           overflowWrap: "anywhere",
         }}
       >
-        <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; }`}</style>
-        <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
-        {type === "review" ? (
+        <style>{`.journal-export-document, .journal-export-document * { font-size: 11px !important; line-height: 1.4 !important; } .journal-export-document h1, .journal-export-document h2, .journal-export-document h3, .journal-export-document h4, .journal-export-document h5, .journal-export-document h6 { font-size: 12px !important; line-height: 1.25 !important; }`}</style>
+        {isReferenceFormat && logoUrl && <JournalWatermark logoUrl={logoUrl} />}
+        <div className="document-content" style={{ position: "relative", zIndex: 1 }}>
+          <JournalLetterhead {...(journal ? { journal } : {})} settings={settings} />
+          {type === "review" ? (
           <PeerReviewExportForm
             title={value("detail0") ?? ""}
             date={value("date") ?? ""}
@@ -163,7 +192,7 @@ export function ManualTemplateDocument({
             revisionTime={entered("revisionTime") || "—"}
             heading={entered("heading") || templateLayout(type).title}
           />
-        ) : type === "loa" ? (
+          ) : type === "loa" ? (
           <LoaExportLetter
             number={value("number") ?? ""}
             journal={value("journal") ?? ""}
@@ -178,9 +207,10 @@ export function ManualTemplateDocument({
             {...(entered("body") ? { statement: entered("body") } : {})}
             questions={questions}
           />
-        ) : type === "invoice" ? (
+          ) : type === "invoice" ? (
           <InvoiceExportLetter
             journal={value("journal") ?? ""}
+            showJournalHeading={!journal}
             number={value("number") ?? ""}
             date={value("date") ?? ""}
             title={value("detail1") ?? ""}
@@ -199,7 +229,7 @@ export function ManualTemplateDocument({
               invoiceItems.every((item) => item.unitPrice === "") ? entered("detail2") : ""
             }
           />
-        ) : (
+          ) : (
           <>
             <header
               style={{ textAlign: "center", borderBottom: "2px solid #222", paddingBottom: "1rem" }}
@@ -218,22 +248,26 @@ export function ManualTemplateDocument({
             <h4 style={{ fontWeight: 700 }}>{layout.bodyLabel}</h4>
             <p style={{ whiteSpace: "pre-wrap" }}>{value("body")}</p>
           </>
-        )}
-        <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
-          <p>{type === "loa" ? loaJournalManagerRole : "Penandatangan"}</p>
-          <p style={{ marginTop: "1rem", fontWeight: 700 }}>
-            {entered("signatory") ||
-              (type === "review" ? entered("detail1") : "") ||
-              "Nama penandatangan"}
-          </p>
-        </footer>
+          )}
+          <footer style={{ marginTop: "2rem", textAlign: "right", breakInside: "avoid" }}>
+            <p>{type === "loa" ? loaJournalManagerRole : "Penandatangan"}</p>
+            <p style={{ marginTop: "1rem", fontWeight: 700 }}>
+              {entered("signatory") ||
+                (type === "review" ? entered("detail1") : "") ||
+                "Nama penandatangan"}
+            </p>
+          </footer>
+        </div>
       </article>
       {exportName && (
         <div className="no-print flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={downloadWord}>
+          {hasLogo && logoLoading && <p className="w-full text-sm" role="status">Memuat logo kop…</p>}
+          {logoError && <p className="w-full text-sm text-destructive" role="alert">{logoError} Ekspor dinonaktifkan sampai logo dapat dimuat.</p>}
+          {printError && <p className="w-full text-sm text-destructive" role="alert">{printError}</p>}
+          <Button type="button" variant="outline" disabled={logoUnavailable} onClick={downloadWord}>
             Unduh DOC
           </Button>
-          <Button type="button" variant="outline" onClick={() => window.print()}>
+          <Button type="button" variant="outline" disabled={logoUnavailable} onClick={printDocument}>
             Cetak / simpan PDF
           </Button>
         </div>

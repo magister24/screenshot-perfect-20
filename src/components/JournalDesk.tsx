@@ -927,7 +927,11 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             key: `journal_logo:${journalId}`,
             value: { storagePath, filename: selectedFile.name, updatedAt: new Date().toISOString() },
           });
-          if (error) throw new Error("Logo jurnal sudah diunggah, tetapi referensinya tidak dapat disimpan.");
+          if (error) {
+            const { error: cleanupError } = await supabase.storage.from("journal-logos").remove([storagePath]);
+            if (cleanupError) console.error("Unreferenced journal logo could not be removed.", cleanupError);
+            throw new Error("Logo jurnal sudah diunggah, tetapi referensinya tidak dapat disimpan.");
+          }
         }
       } else if (activePage === "reviewers") {
         const payload = {
@@ -2026,6 +2030,8 @@ export function JournalDesk({ data }: { data: JournalWorkspaceData }) {
             <DocumentQrExport
               key={getRowId(previewRow)}
               kind="review"
+              {...(reviewExportJournal ? { journal: reviewExportJournal } : {})}
+              settings={data.settings}
               exportDisabled={busy || (["Draft", "Pending Approval"].includes(valueAsText(previewRow["status"])) &&
                 reviewPreviewDate !== reviewDocumentDate(previewRow["items"], previewRow["created_at"]))}
               id={getRowId(previewRow)}
@@ -2520,6 +2526,8 @@ function LoaDocumentPreview({ row, article, journalRecord, settings = [] }: {
       kind="loa"
       id={getRowId(row)}
       filename={valueAsText(row["loa_number"])}
+      {...(journalRecord ? { journal: journalRecord } : {})}
+      settings={settings}
       signer={valueAsText(row["signatory_name"])}
       signingRole="Journal Manager"
       signatureDate={loaUsesReferenceBrand(journal) ? `Kendari, ${date}`.trim() : date}
@@ -2584,6 +2592,8 @@ function InvoiceDocumentPreview({ row, data }: { row: DisplayRow; data: JournalW
       kind="invoice"
       id={getRowId(row)}
       filename={`${valueAsText(row["invoice_number"])}-${paidDocument ? "lunas" : "tagihan"}`}
+      {...(journal ? { journal } : {})}
+      settings={data.settings}
       signer={invoiceSigner(items) ?? "Tim keuangan"}
       signingRole="Keuangan"
       afterSignature={<InvoiceIndexFooter journal={journalName} indexes={indexes} />}

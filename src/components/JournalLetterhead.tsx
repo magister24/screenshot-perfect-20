@@ -4,6 +4,7 @@ import type { JournalWorkspaceData } from "@/lib/journal-domain";
 
 type Journal = JournalWorkspaceData["journals"][number];
 type Settings = JournalWorkspaceData["settings"];
+type LogoState = { path: string; url: string; loading: boolean; error: string };
 
 function logoPath(settings: Settings, journalId: string): string {
   const setting = settings.find((item) => item.key === `journal_logo:${journalId}`);
@@ -13,33 +14,79 @@ function logoPath(settings: Settings, journalId: string): string {
   return typeof path === "string" ? path : "";
 }
 
-export function JournalLetterhead({
-  journal,
-  settings = [],
-}: {
-  journal?: Journal;
-  settings?: Settings;
-}) {
-  const [logoUrl, setLogoUrl] = useState("");
+async function asDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Logo tidak dapat dibaca."));
+    };
+    reader.onerror = () => reject(new Error("Logo tidak dapat dibaca."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function useJournalLogoUrl(settings: Settings, journalId?: string) {
+  const path = journalId ? logoPath(settings, journalId) : "";
+  const [state, setState] = useState<LogoState>({ path: "", url: "", loading: false, error: "" });
 
   useEffect(() => {
     let cancelled = false;
-    setLogoUrl("");
-    if (!journal?.id) return;
+    setState({ path, url: "", loading: Boolean(path), error: "" });
+    if (!path) return () => { cancelled = true; };
 
-    const path = logoPath(settings, journal.id);
-    if (!path) return;
-
-    void supabase.storage.from("journal-logos").createSignedUrl(path, 60 * 60)
-      .then(({ data, error }) => {
-        if (!cancelled && !error && data?.signedUrl) setLogoUrl(data.signedUrl);
+    void supabase.storage.from("journal-logos").download(path)
+      .then(async ({ data, error }) => {
+        if (error || !data) throw new Error("Logo kop tidak dapat diambil dari penyimpanan.");
+        const url = await asDataUrl(data);
+        if (!cancelled) setState({ path, url, loading: false, error: "" });
       })
-      .catch((error: unknown) => {
-        console.error("Journal letterhead logo could not be loaded.", error);
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        console.error("Journal letterhead logo could not be loaded.", reason);
+        setState({ path, url: "", loading: false, error: "Logo kop tidak dapat dimuat." });
       });
 
     return () => { cancelled = true; };
-  }, [journal?.id, settings]);
+  }, [path]);
+
+  const currentState = state.path === path
+    ? state
+    : { path, url: "", loading: Boolean(path), error: "" };
+  return { ...currentState, logoUrl: currentState.url, hasLogo: Boolean(path) };
+}
+
+export function JournalWatermark({ logoUrl }: { logoUrl: string }) {
+  if (!logoUrl) return null;
+
+  return (
+    <img
+      className="document-watermark"
+      src={logoUrl}
+      alt=""
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        top: "50%",
+        left: "50%",
+        transform: "translate(-50%, -50%)",
+        width: "min(68%, 5.25in)",
+        maxHeight: "5.25in",
+        height: "auto",
+        objectFit: "contain",
+        opacity: 0.25,
+        zIndex: 0,
+        pointerEvents: "none",
+        userSelect: "none",
+        printColorAdjust: "exact",
+        WebkitPrintColorAdjust: "exact",
+      }}
+    />
+  );
+}
+
+export function JournalLetterhead({ journal, settings = [] }: { journal?: Journal; settings?: Settings }) {
+  const { logoUrl } = useJournalLogoUrl(settings, journal?.id);
 
   if (!journal) return null;
 
@@ -58,17 +105,17 @@ export function JournalLetterhead({
       style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
       aria-label={`Kop surat ${journal.name}`}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "76px minmax(0, 1fr) 76px", alignItems: "center", gap: "12px" }}>
-        <div style={{ width: 76, height: 76, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {logoUrl && <img src={logoUrl} alt={`Logo ${journal.name}`} style={{ maxWidth: "76px", maxHeight: "76px", objectFit: "contain" }} />}
+      <style>{`.journal-letterhead-grid{display:grid;grid-template-columns:minmax(72px,26%) minmax(0,1fr);align-items:center;gap:12px}.journal-letterhead-logo{width:100%;min-height:84px;display:flex;align-items:center;justify-content:center}.journal-letterhead-logo img{width:100%;height:84px;max-width:192px;max-height:100px;object-fit:contain}.journal-letterhead-details{text-align:center}@media(max-width:640px){.journal-letterhead-grid{grid-template-columns:minmax(0,1fr);justify-items:center;gap:4px}.journal-letterhead-logo{width:min(68%,200px);min-height:0}.journal-letterhead-logo img{height:auto;max-height:84px}.journal-letterhead-details{width:100%}}`}</style>
+      <div className="journal-letterhead-grid">
+        <div className="journal-letterhead-logo">
+          {logoUrl && <img src={logoUrl} alt={`Logo ${journal.name}`} />}
         </div>
-        <div style={{ textAlign: "center" }}>
-          <p style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>{journal.name}</p>
+        <div className="journal-letterhead-details">
+          <h2 style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", margin: 0 }}>{journal.name}</h2>
           {details.map((detail, index) => (
             <p key={index} style={{ fontSize: "11px", margin: "2px 0", whiteSpace: "pre-wrap" }}>{detail}</p>
           ))}
         </div>
-        <div aria-hidden="true" />
       </div>
       <div style={{ borderTop: "3px double #111", marginTop: "12px" }} />
     </header>

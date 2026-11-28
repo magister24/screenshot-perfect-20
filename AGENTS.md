@@ -30,5 +30,6 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Migration architecture
+- Resolve private journal logos through the shared document-branding module so headers, watermarks, Word exports, and print output use one source.
 - Keep journal data in Cloud with row-level access checks; allow public access only to token-scoped document verification and keep uploaded files private, because the imported API exposed all records without authentication.
 - Keep shared journal records behind explicit role-based policies; bind file changes to owners, with editor/admin access only where team workflows require it.

@@ -7,14 +7,15 @@ export type InvoiceExportItem = {
 };
 
 const cell: CSSProperties = {
-  border: "1px solid #222",
-  padding: "0.15rem 0.3rem",
+  border: "1px solid #d5c9cc",
+  padding: "0.35rem 0.45rem",
   verticalAlign: "top",
 };
 const rightCell: CSSProperties = { ...cell, textAlign: "right", whiteSpace: "nowrap" };
 
 export function InvoiceExportLetter({
   journal,
+  showJournalHeading = true,
   publisher,
   address,
   email,
@@ -45,6 +46,7 @@ export function InvoiceExportLetter({
   discount,
 }: {
   journal: string;
+  showJournalHeading?: boolean;
   publisher?: string | undefined;
   address?: string | undefined;
   email?: string | undefined;
@@ -74,6 +76,8 @@ export function InvoiceExportLetter({
   tax?: number | undefined;
   discount?: number | undefined;
 }) {
+  const brandColor = "#a20029";
+  const softBrand = "#fff3f5";
   const symbol = currency === "IDR" ? "Rp" : currency;
   const formatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
   const amount = (value: number | null) => (value === null ? "—" : formatter.format(value));
@@ -93,34 +97,43 @@ export function InvoiceExportLetter({
       className="journal-export-document"
       style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: "11px", lineHeight: 1.4 }}
     >
-      <style>{`.journal-export-document, .journal-export-document * { font-family: "Times New Roman", Times, serif !important; font-size: 11px !important; line-height: 1.4 !important; }`}</style>
-      <header style={{ borderBottom: "1px solid #222", paddingBottom: "0.2rem" }}>
-        <p style={{ fontWeight: 700 }}>{journal}</p>
-        {publisher && <p>{publisher}</p>}
-        {address && <p style={{ whiteSpace: "pre-wrap" }}>{address}</p>}
-        {email && <p>E-mail : {email}</p>}
-        {website && <p>Web : {website}</p>}
-      </header>
-      <h3 style={{ textAlign: "right", fontSize: "11pt", fontWeight: 700, margin: "0.25rem 0" }}>
+      <style>{`.journal-export-document, .journal-export-document * { font-family: "Times New Roman", Times, serif !important; font-size: 11px !important; line-height: 1.4 !important; } .journal-export-document h1, .journal-export-document h2, .journal-export-document h3, .journal-export-document h4, .journal-export-document h5, .journal-export-document h6 { font-size: 12px !important; line-height: 1.25 !important; }`}</style>
+      {showJournalHeading && <header style={{ borderBottom: `3px solid ${brandColor}`, paddingBottom: "0.55rem", marginBottom: "0.6rem" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1rem" }}>
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", margin: 0, color: brandColor }}>{journal}</h2>
+            {publisher && <p style={{ margin: "0.2rem 0" }}>{publisher}</p>}
+          </div>
+          <span style={{ flexShrink: 0, border: `1px solid ${brandColor}`, borderRadius: "3px", padding: "0.25rem 0.45rem", fontWeight: 700, color: brandColor, backgroundColor: softBrand }}>
+            {paidDocument ? "LUNAS" : cancelled ? "DIBATALKAN" : "TAGIHAN"}
+          </span>
+        </div>
+        {(address || email || website) && (
+          <p style={{ margin: "0.25rem 0 0", whiteSpace: "pre-wrap", color: "#4b4244" }}>
+            {[address, email ? `E-mail: ${email}` : "", website ? `Web: ${website}` : ""].filter(Boolean).join(" · ")}
+          </p>
+        )}
+      </header>}
+      <h3 style={{ textAlign: "right", fontSize: "12px", fontWeight: 700, color: brandColor, margin: "0.25rem 0 0.6rem" }}>
         {heading || (paidDocument ? "INVOICE LUNAS" : "INVOICE TAGIHAN")}
       </h3>
       {cancelled && (
         <p style={{ color: "#a50000", fontWeight: 700, textAlign: "right" }}>DIBATALKAN</p>
       )}
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #d5c9cc" }}>
         <tbody>
           <tr>
-            <th scope="row" style={{ width: "5.5rem", fontWeight: 400, textAlign: "left" }}>
+            <th scope="row" style={{ ...cell, width: "5.5rem", fontWeight: 400, textAlign: "left" }}>
               Nomor
             </th>
-            <td>: {number}</td>
-            <td style={{ textAlign: "right", verticalAlign: "top" }}>{date}</td>
+            <td style={cell}>: {number}</td>
+            <td style={{ ...cell, textAlign: "right", verticalAlign: "top" }}>{date}</td>
           </tr>
           <tr>
-            <th scope="row" style={{ fontWeight: 400, textAlign: "left", verticalAlign: "top" }}>
+            <th scope="row" style={{ ...cell, fontWeight: 400, textAlign: "left", verticalAlign: "top" }}>
               Perihal
             </th>
-            <td colSpan={2}>
+            <td colSpan={2} style={cell}>
               : {paidDocument ? "Bukti Pelunasan Biaya Penerbitan" : "Biaya Penerbitan"}
               {edition && (
                 <>
@@ -132,14 +145,14 @@ export function InvoiceExportLetter({
           </tr>
         </tbody>
       </table>
-      <div style={{ marginTop: "1.55rem", marginBottom: "0.7rem" }}>
+      <div style={{ marginTop: "1rem", marginBottom: "0.7rem", borderLeft: `3px solid ${brandColor}`, backgroundColor: softBrand, padding: "0.55rem 0.7rem", breakInside: "avoid" }}>
         <p>
-          Kepada Yth. : <strong>{recipient || "Penulis"}</strong>
+          Ditagihkan kepada: <strong>{recipient || "Penulis"}</strong>
         </p>
         {affiliation && <p style={{ paddingLeft: "5.5rem" }}>{affiliation}</p>}
       </div>
       <p>Dengan hormat,</p>
-      <p style={{ margin: "0.15rem 0 0.4rem" }}>
+      <p style={{ margin: "0.55rem 0 0.4rem" }}>
         Berkaitan dengan penerbitan naskah ilmiah Bapak/Ibu pada {journal}
         {edition ? `, ${edition},` : ","} dengan judul <strong>“{title}”</strong>,{" "}
         {paidDocument
@@ -157,23 +170,23 @@ export function InvoiceExportLetter({
           fontSize: "11px",
         }}
       >
-        <thead style={{ display: "table-header-group" }}>
+        <thead style={{ display: "table-header-group", backgroundColor: brandColor, color: "#fff", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
           <tr>
-            <th scope="col" style={{ ...cell, width: "8%" }}>
+            <th scope="col" style={{ ...cell, width: "8%", borderColor: brandColor, color: "#fff" }}>
               No.
             </th>
-            <th scope="col" style={cell}>
+            <th scope="col" style={{ ...cell, borderColor: brandColor, color: "#fff" }}>
               Rincian
             </th>
             {showQuantity && (
-              <th scope="col" style={cell}>
+              <th scope="col" style={{ ...cell, borderColor: brandColor, color: "#fff" }}>
                 Jumlah
               </th>
             )}
-            <th scope="col" style={{ ...cell, width: "23%" }}>
+            <th scope="col" style={{ ...cell, width: "23%", borderColor: brandColor, color: "#fff" }}>
               Harga Satuan ({symbol})
             </th>
-            <th scope="col" style={{ ...cell, width: "23%" }}>
+            <th scope="col" style={{ ...cell, width: "23%", borderColor: brandColor, color: "#fff" }}>
               Biaya Tagihan ({symbol})
             </th>
           </tr>
@@ -203,7 +216,7 @@ export function InvoiceExportLetter({
                 </tr>
               ),
           )}
-          <tr>
+          <tr style={{ backgroundColor: softBrand }}>
             <th scope="row" colSpan={columnCount - 1} style={rightCell}>
               Total Tagihan
             </th>
@@ -229,7 +242,7 @@ export function InvoiceExportLetter({
       </table>
       {paidDocument ? (
         <section style={{ margin: "0.7rem 0", breakInside: "avoid" }}>
-          <p style={{ fontWeight: 700, color: "#166534" }}>Status pembayaran: LUNAS</p>
+          <p style={{ fontWeight: 700, color: "#166534", backgroundColor: "#f0fdf4", padding: "0.35rem 0.5rem", borderRadius: "3px" }}>Status pembayaran: LUNAS</p>
           {paidDate && <p>Tanggal pelunasan: {paidDate}</p>}
           {paymentReference && <p>Referensi pembayaran terakhir: {paymentReference}</p>}
         </section>
@@ -238,7 +251,8 @@ export function InvoiceExportLetter({
           <>
             {dueDate && <p>Jatuh tempo: {dueDate}</p>}
             {bankInfo && (
-              <section style={{ breakInside: "avoid" }}>
+              <section style={{ breakInside: "avoid", border: "1px solid #d5c9cc", borderRadius: "3px", backgroundColor: "#faf7f8", padding: "0.55rem 0.7rem", marginTop: "0.55rem" }}>
+                <h4 style={{ fontSize: "12px", fontWeight: 700, color: brandColor, margin: "0 0 0.35rem" }}>Informasi pembayaran</h4>
                 <p>Pembayaran dapat dilakukan melalui transfer ke:</p>
                 <p style={{ textAlign: "center", whiteSpace: "pre-wrap", margin: "0.6rem 0" }}>
                   {bankInfo}
